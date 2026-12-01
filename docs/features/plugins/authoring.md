@@ -67,6 +67,14 @@ A plugin is a directory containing `baguette-plugin.json`:
   it can't interpret. Omitting it means **1**, permanently — that's what
   manifests written before the field existed meant, and it stays true
   whatever this build happens to support.
+- **`platforms`** (optional) lists the device platforms the plugin works
+  on: `ios`, `watchos`, `tvos`, `visionos`, `android`, `macos`. Omit it
+  and the plugin applies to every device. When declared, the device page
+  only lists the plugin for a matching device (`/plugins.json?udid=`),
+  and a command or run targeting another platform is refused with
+  HTTP 400. An unknown name is ignored with a `validate` warning.
+  When the target device's platform is known, the command receives it as
+  `BAGUETTE_PLATFORM` (lowercase).
 - **`when`**: `simulator.booted`, or omit for "always".
 - **`body.kind`** is `list` (the only widget today). `rowAction` says
   what clicking a row does:
@@ -105,6 +113,7 @@ receives context in its **environment** (and the same as JSON on stdin):
 |---|---|
 | `BAGUETTE_URL` | Origin of the running server — call it instead of re-spawning `baguette` |
 | `BAGUETTE_UDID` | The focused device (absent when none) |
+| `BAGUETTE_PLATFORM` | The device's platform, lowercase (absent unless resolved — see `platforms`) |
 | `BAGUETTE_TOKEN` | Session token; send it as `X-Baguette-Token` on plugin-API calls |
 
 The command prints **one JSON object** on stdout and exits:

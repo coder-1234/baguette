@@ -19,7 +19,7 @@
 // same-origin plugin script would make all of it moot.
 //
 // Wire:
-//   GET  /plugins.json                        → manifests
+//   GET  /plugins.json?udid=                  → manifests for this device's platform
 //   POST /plugins/<id>/commands/<cmd>?udid=   → {"ok",…,"rows":[…]}
 // Glyphs matching Plugins/Plugin/PanelBody.swift's `PluginIcon`. A
 // manifest names one; it can never supply markup. Keep the two in
@@ -162,7 +162,8 @@ class PluginPanels {
   async load({ keepRailOnFailure = false } = {}) {
     let payload;
     try {
-      const res = await fetch('/plugins.json', { cache: 'no-cache' });
+      const url = '/plugins.json' + (this.udid ? '?udid=' + encodeURIComponent(this.udid) : '');
+      const res = await fetch(url, { cache: 'no-cache' });
       if (!res.ok) throw new Error('plugins.json: ' + res.status);
       payload = await res.json();
     } catch (_) {

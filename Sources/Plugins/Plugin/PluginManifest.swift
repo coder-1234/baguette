@@ -56,6 +56,10 @@ struct PluginManifest: Equatable, Sendable {
     /// while `baguette plugin validate` can still tell an author they
     /// typed `wrentch`.
     let warnings: [PluginManifestWarning]
+    /// The device platforms the plugin works on. `nil` when the manifest
+    /// omits `platforms` (or names none this build knows): the plugin
+    /// applies to every device, as before the field existed.
+    let platforms: [DeviceKind.Platform]?
 
     init(
         name: String,
@@ -66,7 +70,8 @@ struct PluginManifest: Equatable, Sendable {
         capabilities: [PluginCapability] = [],
         commands: [PluginCommand] = [],
         panels: [PluginPanel] = [],
-        warnings: [PluginManifestWarning] = []
+        warnings: [PluginManifestWarning] = [],
+        platforms: [DeviceKind.Platform]? = nil
     ) {
         self.name = name
         self.version = version
@@ -77,6 +82,18 @@ struct PluginManifest: Equatable, Sendable {
         self.commands = commands
         self.panels = panels
         self.warnings = warnings
+        self.platforms = platforms
+    }
+
+    /// Whether the plugin declares itself usable on `platform`.
+    func supports(_ platform: DeviceKind.Platform) -> Bool {
+        platforms?.contains(platform) ?? true
+    }
+
+    /// A manifest's platform name (`"ios"`, `"android"`, ...), matched
+    /// case-insensitively against `DeviceKind.Platform`.
+    static func platform(named name: String) -> DeviceKind.Platform? {
+        DeviceKind.Platform.allCases.first { $0.rawValue.lowercased() == name.lowercased() }
     }
 
     // MARK: - parsing
@@ -138,6 +155,21 @@ struct PluginManifest: Equatable, Sendable {
             return capability
         }
 
+        // An unknown name is a warning, not an error: a plugin written for
+        // a platform a newer baguette knows still loads here.
+        var platforms: [DeviceKind.Platform]?
+        if let rawPlatforms = dict["platforms"] as? [String] {
+            var known: [DeviceKind.Platform] = []
+            for raw in rawPlatforms {
+                if let platform = platform(named: raw) {
+                    if !known.contains(platform) { known.append(platform) }
+                } else {
+                    warnings.append(.unknownPlatform(name: raw))
+                }
+            }
+            platforms = known.isEmpty ? nil : known
+        }
+
         let contributes = dict["contributes"] as? [String: Any] ?? [:]
 
         // Commands parse first: a panel body names the command whose
@@ -163,7 +195,8 @@ struct PluginManifest: Equatable, Sendable {
             capabilities: capabilities,
             commands: commands,
             panels: panels,
-            warnings: warnings
+            warnings: warnings,
+            platforms: platforms
         )
     }
 }
@@ -176,6 +209,7 @@ struct PluginManifest: Equatable, Sendable {
 /// substituted. Warnings surface through `baguette plugin validate`.
 enum PluginManifestWarning: Equatable, Sendable, CustomStringConvertible {
     case unknownIcon(name: String)
+    case unknownPlatform(name: String)
 
     var description: String {
         switch self {
@@ -183,6 +217,11 @@ enum PluginManifestWarning: Equatable, Sendable, CustomStringConvertible {
             return """
                 unknown icon \"\(name)\" — showing the default glyph instead; \
                 use one of: \(PluginIcon.allCases.map(\.rawValue).joined(separator: ", "))
+                """
+        case .unknownPlatform(let name):
+            return """
+                unknown platform \"\(name)\" — ignored; use one of: \
+                \(DeviceKind.Platform.allCases.map { $0.rawValue.lowercased() }.joined(separator: ", "))
                 """
         }
     }

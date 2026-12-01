@@ -170,6 +170,7 @@ actor PluginRuns {
         environment["BAGUETTE_URL"] = context.serverURL
         environment["BAGUETTE_TOKEN"] = token
         environment["BAGUETTE_UDID"] = context.udid
+        environment["BAGUETTE_PLATFORM"] = context.platform?.rawValue.lowercased()
         environment["BAGUETTE_RUN_DIR"] = workspace.path
         var payload: [String: Any] = ["version": 1, "command": qualifiedCommand,
             "url": context.serverURL, "token": token, "workspace": workspace.path]

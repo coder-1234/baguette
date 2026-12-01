@@ -31,19 +31,30 @@ enum PluginDispatch {
         /// did. Absent for a panel simply being opened, which is every
         /// invocation that predates `rowAction: "run"`.
         let args: PluginArgs?
+        /// The target device's platform, when the server resolved it.
+        let platform: DeviceKind.Platform?
 
-        init(serverURL: String, udid: String?, token: String, args: [String: Any]? = nil) {
+        init(serverURL: String, udid: String?, token: String, args: [String: Any]? = nil,
+             platform: DeviceKind.Platform? = nil) {
             self.serverURL = serverURL
             self.udid = udid
             self.token = token
             self.args = args.flatMap(PluginArgs.init)
+            self.platform = platform
         }
 
-        private init(serverURL: String, udid: String?, token: String, args: PluginArgs?) {
+        private init(serverURL: String, udid: String?, token: String, args: PluginArgs?,
+                     platform: DeviceKind.Platform?) {
             self.serverURL = serverURL
             self.udid = udid
             self.token = token
             self.args = args
+            self.platform = platform
+        }
+
+        /// The same context, naming the resolved device's platform.
+        func withPlatform(_ platform: DeviceKind.Platform?) -> Context {
+            Context(serverURL: serverURL, udid: udid, token: token, args: args, platform: platform)
         }
 
         /// The same context re-issued with a per-invocation grant token.
@@ -53,7 +64,7 @@ enum PluginDispatch {
         /// the plugin the first time, and any field added later would
         /// have been dropped the same way.
         func withToken(_ token: String) -> Context {
-            Context(serverURL: serverURL, udid: udid, token: token, args: args)
+            Context(serverURL: serverURL, udid: udid, token: token, args: args, platform: platform)
         }
     }
 
@@ -313,6 +324,7 @@ enum PluginDispatch {
         // Absent rather than empty when nothing is focused — an empty
         // string would read as a real udid to a naive plugin.
         if let udid = context.udid { env["BAGUETTE_UDID"] = udid }
+        if let platform = context.platform { env["BAGUETTE_PLATFORM"] = platform.rawValue.lowercased() }
         return env
     }
 

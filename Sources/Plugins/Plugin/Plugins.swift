@@ -46,8 +46,15 @@ extension Plugins {
     /// Sorted keys keep diffs and snapshot tests readable, matching
     /// `Simulators.listJSON`.
     var listJSON: String {
-        get throws {
-            let dict: [String: Any] = ["plugins": try all().map(\.dictionary)]
+        get throws { try listJSON(for: nil) }
+    }
+
+    /// `listJSON` without the plugins whose declared platforms exclude
+    /// `platform`. `nil` lists every plugin.
+    func listJSON(for platform: DeviceKind.Platform?) throws -> String {
+        do {
+            let listed = try all().filter { plugin in platform.map(plugin.manifest.supports) ?? true }
+            let dict: [String: Any] = ["plugins": listed.map(\.dictionary)]
             let data = try JSONSerialization.data(
                 withJSONObject: dict, options: [.sortedKeys]
             )
@@ -84,6 +91,9 @@ private extension Plugin {
         // Resolved host-side so the page renders what it's told rather
         // than re-deriving the fallback rule in JavaScript.
         if let railIcon { out["icon"] = railIcon.rawValue }
+        if let platforms = manifest.platforms {
+            out["platforms"] = platforms.map { $0.rawValue.lowercased() }
+        }
         return out
     }
 }

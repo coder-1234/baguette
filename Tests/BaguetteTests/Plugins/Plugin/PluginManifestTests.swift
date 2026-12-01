@@ -33,6 +33,31 @@ struct PluginManifestTests {
         #expect(manifest.description == nil)
     }
 
+    // MARK: - platforms
+
+    @Test func `should read the platforms a plugin supports`() throws {
+        let manifest = try PluginManifest.parsing(json: Data("""
+        {"name":"p","version":"1","platforms":["android","iOS"]}
+        """.utf8))
+        #expect(manifest.platforms == [.android, .iOS])
+        #expect(manifest.warnings.isEmpty)
+        #expect(manifest.supports(.android) && !manifest.supports(.tvOS))
+    }
+
+    @Test func `should apply a plugin to every platform when it declares none`() throws {
+        let manifest = try PluginManifest.parsing(json: Self.fixtureMinimal)
+        #expect(manifest.platforms == nil)
+        #expect(manifest.supports(.android) && manifest.supports(.iOS))
+    }
+
+    @Test func `should warn about and ignore a platform this build does not know`() throws {
+        let manifest = try PluginManifest.parsing(json: Data("""
+        {"name":"p","version":"1","platforms":["android","palm"]}
+        """.utf8))
+        #expect(manifest.platforms == [.android])
+        #expect(manifest.warnings == [.unknownPlatform(name: "palm")])
+    }
+
     // MARK: - the plugin's own icon
 
     @Test func `should show the GitLab icon when a plugin and its panel select it`() throws {

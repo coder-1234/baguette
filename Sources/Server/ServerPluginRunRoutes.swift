@@ -89,12 +89,17 @@ extension Server {
                 return pluginRunFailure(PluginRuns.Failure.notBackground)
             }
             var apps: (any Apps)?
+            var platform: DeviceKind.Platform?
             if let udid {
                 guard !udid.isEmpty else { return pluginRunFailure(PluginRuns.Failure.appsUnavailable) }
                 let device: (any Device)?
                 do { device = try devices.find(id: DeviceID(udid)) }
                 catch { return pluginRunTargetRefused("device \(udid): \(error)", status: .conflict) }
                 guard let device else { return pluginRunTargetNotFound(udid) }
+                if let refusal = platformRefusal(plugin: plugin, device: device) {
+                    return pluginRunTargetRefused(refusal, status: .badRequest)
+                }
+                platform = device.kind.platform
                 if plugin.manifest.capabilities.contains(.apps) {
                     guard let role = try? device.require(.apps) else {
                         return pluginRunTargetRefused(
@@ -105,7 +110,7 @@ extension Server {
                 }
             }
             let run = try await runs.start(qualifiedCommand: qualified,
-                context: .init(serverURL: origin, udid: udid, token: "", args: args?.object),
+                context: .init(serverURL: origin, udid: udid, token: "", args: args?.object, platform: platform),
                 plugins: plugins, grants: grants, apps: apps)
             var response = pluginRunResponse(run, status: .accepted)
             response.headers[.location] = "/runs/\(run.id).json"
