@@ -1,5 +1,8 @@
 import Testing
 import Foundation
+import HTTPTypes
+import Hummingbird
+import NIOCore
 @testable import Baguette
 @testable import BaguetteDevice
 
@@ -25,6 +28,25 @@ struct WebRootSubdirTests {
         let css  = WebRoot.string(named: "farm/farm.css")
         #expect(html?.contains("<title>farm</title>") == true)
         #expect(css == "body{}")
+    }
+
+    @Test func `should emit a base at the forwarded prefix and root path before any asset`() async throws {
+        let tmp = try makeTempWebTree(files: [
+            "sim.html": #"<!doctype html><html><head><link rel="stylesheet" href="vendor/a.css"></head></html>"#,
+        ])
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        setenv("BAGUETTE_WEB_DIR", tmp.path, 1)
+        defer { unsetenv("BAGUETTE_WEB_DIR") }
+
+        let request = Request(head: HTTPRequest(method: .get, scheme: nil, authority: "localhost:8421",
+            path: "/team/devices/U", headerFields: [HTTPField.Name("X-Forwarded-Prefix")!: "/proxy/test"]),
+            body: .init(buffer: ByteBuffer()))
+        let response = Server.htmlPage("sim.html", request: request, rootPath: try RootPath("/team"))
+        let body = HTMLBody()
+        try await response.body.write(body)
+        let html = String(decoding: await body.data, as: UTF8.self)
+        let base = try #require(html.range(of: #"<base href="/proxy/test/team/">"#))
+        #expect(base.upperBound <= html.range(of: "vendor/a.css")!.lowerBound)
     }
 
     @Test func `should find nothing when a nested asset is missing`() throws {
@@ -72,4 +94,10 @@ struct WebRootSubdirTests {
         }
         return root
     }
+}
+
+private actor HTMLBody: ResponseBodyWriter {
+    var data = Data()
+    func write(_ buffer: ByteBuffer) { data.append(Data(buffer: buffer)) }
+    func finish(_ trailingHeaders: HTTPFields?) {}
 }

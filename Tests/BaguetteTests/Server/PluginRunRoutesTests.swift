@@ -113,6 +113,16 @@ struct PluginRunRoutesTests {
         try await f.clean()
     }
 
+    @Test func `should locate a run beneath the forwarded prefix and the root path`() async throws {
+        let f = try PluginRunsTests.Fixture()
+        let response = try await Self.respond(try Self.server(f),
+            path: "/team/plugins/build/commands/fetch/runs?udid=Pixel_API35", method: .post,
+            headers: [HTTPField.Name("X-Forwarded-Prefix")!: "/proxy/test"])
+        #expect(response.status == .accepted)
+        #expect(response.headers[.location]?.hasPrefix("/proxy/test/team/runs/") == true)
+        try await f.clean()
+    }
+
     @Test func `should accept an android emulator as a background run target`() async throws {
         let f = try PluginRunsTests.Fixture()
         let response = try await Self.respond(try Self.server(f),

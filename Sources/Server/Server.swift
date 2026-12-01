@@ -186,8 +186,8 @@ struct Server: Sendable {
         // The devices list: every device, whatever its kind. `/simulators`
         // is its old spelling, kept so links and bookmarks still land.
         router.get("/") { r, _ in Self.redirect(to: Self.forwardedPrefix(r) + rootPath.route("/devices")) }
-        router.get("/devices") { _, _ in Self.staticAsset("sim.html") }
-        router.get("/simulators") { _, _ in Self.staticAsset("sim.html") }
+        router.get("/devices") { r, _ in Self.htmlPage("sim.html", request: r, rootPath: rootPath) }
+        router.get("/simulators") { r, _ in Self.htmlPage("sim.html", request: r, rootPath: rootPath) }
         router.get("/simulators.json") { [simulators] r, _ in
             if let rejected = rejectUntrustedBrowser(r) { return rejected }
             return Self.listJSON(simulators)
@@ -214,7 +214,7 @@ struct Server: Sendable {
         }
 
         // Stream page — same sim.html, JS routes the inner view based on URL.
-        router.get("/simulators/:udid") { _, _ in Self.staticAsset("sim.html") }
+        router.get("/simulators/:udid") { r, _ in Self.htmlPage("sim.html", request: r, rootPath: rootPath) }
 
         registerPluginRoutes(on: router, rejectUntrustedBrowser: rejectUntrustedBrowser)
         registerPluginRunRoutes(on: router, rejectUntrustedBrowser: rejectUntrustedBrowser)
@@ -445,7 +445,7 @@ struct Server: Sendable {
         // JS) resolve against `/farm/<file>` via the subdirectory
         // routes below. Registered before the catch-all `/:file` so
         // `/farm` doesn't get hijacked.
-        router.get("/farm") { _, _ in Self.staticAsset("farm/farm.html") }
+        router.get("/farm") { r, _ in Self.htmlPage("farm/farm.html", request: r, rootPath: rootPath) }
 
         // Static assets in web-root subfolders (`baguette/` SDK,
         // `devices/`, vendored Leaflet, …). Hummingbird's router
@@ -572,6 +572,21 @@ struct Server: Sendable {
         "toolbar",
         "vendor/leaflet",
     ]
+
+    /// An HTML shell with a server-side `<base>` at the app mount (forwarded
+    /// prefix + rootpath), so the preload scanner resolves relative assets
+    /// beneath the mount before any script runs.
+    static func htmlPage(_ name: String, request: Request, rootPath: RootPath) -> Response {
+        var response = staticAsset(name)
+        guard response.status == .ok, let data = WebRoot.data(named: name),
+              var html = String(data: data, encoding: .utf8),
+              let head = html.range(of: "<head>") else { return response }
+        let href = forwardedPrefix(request) + rootPath.path + "/"
+        let escaped = href.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "\"", with: "&quot;")
+        html.insert(contentsOf: "\n<base href=\"\(escaped)\">", at: head.upperBound)
+        response.body = .init(byteBuffer: ByteBuffer(string: html))
+        return response
+    }
 
     static func staticAsset(_ name: String) -> Response {
         guard let data = WebRoot.data(named: name) else {
