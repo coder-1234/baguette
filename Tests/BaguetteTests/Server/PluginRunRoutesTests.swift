@@ -283,6 +283,67 @@ struct PluginRunRoutesTests {
         try await f.clean()
     }
 
+    @Test func `should refuse a background run when the plugin does not support the device platform`() async throws {
+        let f = try PluginRunsTests.Fixture(platforms: [.android])
+        let response = try await Self.respond(try Self.server(f),
+            path: "/plugins/build/commands/fetch/runs?udid=sim-1", method: .post)
+        #expect(response.status == .badRequest)
+        let body = Body()
+        try await response.body.write(body)
+        let json = try #require(JSONSerialization.jsonObject(with: await body.data) as? [String: Any])
+        #expect(json["error"] as? String == "plugin build supports android; device sim-1 is ios")
+        #expect(!f.child.launched)
+        try await f.clean()
+    }
+
+    @Test func `should start a background run with its platform when the plugin supports the device`() async throws {
+        let f = try PluginRunsTests.Fixture(platforms: [.android])
+        let response = try await Self.respond(try Self.server(f),
+            path: "/plugins/build/commands/fetch/runs?udid=Pixel_API35", method: .post)
+        #expect(response.status == .accepted)
+        try await PluginRunsTests.eventually { f.child.launched }
+        #expect(f.child.environment["BAGUETTE_PLATFORM"] == "android")
+        #expect(f.child.environment["BAGUETTE_UDID"] == "Pixel_API35")
+        try await f.clean()
+    }
+
+    @Test func `should refuse a synchronous command when the plugin does not support the device platform`() async throws {
+        let f = try PluginRunsTests.Fixture(background: false, platforms: [.android])
+        let response = try await Self.respond(try Self.server(f),
+            path: "/plugins/build/commands/fetch?udid=sim-1", method: .post)
+        #expect(response.status == .badRequest)
+        let body = Body()
+        try await response.body.write(body)
+        let json = try #require(JSONSerialization.jsonObject(with: await body.data) as? [String: Any])
+        #expect(json["error"] as? String == "plugin build supports android; device sim-1 is ios")
+        #expect(!f.child.launched)
+        try await f.clean()
+    }
+
+    @Test func `should hand a synchronous command its device platform when the plugin declares platforms`() async throws {
+        let f = try PluginRunsTests.Fixture(answer: nil, background: false, platforms: [.android])
+        let server = try Self.server(f)
+        _ = await Server.runPlugin(qualified: "build:fetch",
+            context: .init(serverURL: "http://127.0.0.1:8421", udid: "Pixel_API35", token: ""),
+            plugins: f.plugins, devices: server.allDevices, subprocess: { f.child.subprocess })
+        #expect(f.child.environment["BAGUETTE_PLATFORM"] == "android")
+        try await f.clean()
+    }
+
+    @Test(arguments: [("/plugins.json?udid=sim-1", 0), ("/plugins.json?udid=Pixel_API35", 1),
+        ("/plugins.json", 1), ("/plugins.json?udid=missing", 1)])
+    func `should list only plugins supporting the requested device platform`(_ path: String, _ count: Int) async throws {
+        let f = try PluginRunsTests.Fixture(platforms: [.android])
+        let response = try await Self.respond(try Self.server(f), path: path)
+        let body = Body()
+        try await response.body.write(body)
+        let json = try #require(JSONSerialization.jsonObject(with: await body.data) as? [String: Any])
+        let listed = try #require(json["plugins"] as? [[String: Any]])
+        #expect(listed.count == count)
+        if let plugin = listed.first { #expect(plugin["platforms"] as? [String] == ["android"]) }
+        try await f.clean()
+    }
+
     private static func server(_ f: PluginRunsTests.Fixture, apps: (any Apps)? = nil) throws -> Server {
         let installation = apps ?? MockApps()
         let simulator = device("sim-1", platform: .iOS, reality: .simulated) { $0.register(.apps) { installation } }

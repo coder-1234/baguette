@@ -35,7 +35,11 @@ extension Server {
 
         router.get("/plugins.json") { r, _ in
             if let rejected = rejectUntrustedBrowser(r) { return rejected }
-            let body = (try? plugins.listJSON) ?? #"{"plugins":[]}"#
+            // `?udid=` narrows the list to plugins that declare the
+            // device's platform; an unknown device leaves it unfiltered.
+            let platform = r.uri.queryParameters.get("udid")
+                .flatMap { try? devices.find(id: DeviceID(String($0))) }?.kind.platform
+            let body = (try? plugins.listJSON(for: platform)) ?? #"{"plugins":[]}"#
             return Response(
                 status: .ok,
                 headers: [.contentType: "application/json", .cacheControl: "no-cache"],
@@ -62,7 +66,8 @@ extension Server {
                     args: args
                 ),
                 plugins: plugins,
-                grants: grants
+                grants: grants,
+                devices: devices
             )
             switch outcome {
             case .ok(let json):
@@ -75,6 +80,8 @@ extension Server {
                 return Self.pluginError(message, status: .notFound)
             case .background:
                 return Self.pluginError("background command must use /runs", status: .badRequest)
+            case .wrongPlatform(let message):
+                return Self.pluginError(message, status: .badRequest)
             case .failed(let message):
                 return Self.pluginError(message, status: .internalServerError)
             }
@@ -274,7 +281,17 @@ extension Server {
         case ok(String)
         case unknown(String)
         case background
+        case wrongPlatform(String)
         case failed(String)
+    }
+
+    /// Why `plugin` can't target `device`, or nil when its declared
+    /// platforms (if any) include the device's.
+    static func platformRefusal(plugin: Plugin, device: any Device) -> String? {
+        guard let platforms = plugin.manifest.platforms,
+              !plugin.manifest.supports(device.kind.platform) else { return nil }
+        let names = platforms.map { $0.rawValue.lowercased() }.joined(separator: ", ")
+        return "plugin \(plugin.id) supports \(names); device \(device.id) is \(device.kind.platform.rawValue.lowercased())"
     }
 
     static func runPlugin(
@@ -282,11 +299,21 @@ extension Server {
         context: PluginDispatch.Context,
         plugins: any Plugins,
         grants: PluginGrants? = nil,
+        devices: (any Devices)? = nil,
         subprocess: @Sendable () -> any Subprocess = { HostSubprocess() }
     ) async -> PluginRunOutcome {
-        if let (_, command) = try? plugins.resolve(qualifiedCommand: qualified),
-           command.background != nil {
-            return .background
+        var context = context
+        if let (plugin, command) = try? plugins.resolve(qualifiedCommand: qualified) {
+            if command.background != nil { return .background }
+            // Resolved only when the plugin declares platforms, so a
+            // plugin that doesn't keeps the pass-through behaviour.
+            if plugin.manifest.platforms != nil, let udid = context.udid, let devices,
+               let device = try? devices.find(id: DeviceID(udid)) {
+                if let refusal = platformRefusal(plugin: plugin, device: device) {
+                    return .wrongPlatform(refusal)
+                }
+                context = context.withPlatform(device.kind.platform)
+            }
         }
         let outcome = await PluginDispatch.run(
             qualifiedCommand: qualified,

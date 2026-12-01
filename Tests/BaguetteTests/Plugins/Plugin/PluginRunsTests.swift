@@ -74,7 +74,8 @@ struct PluginRunsTests {
             answer: String? = #"{"ok":true}"#, immediate: Bool = true,
             spawnFailure: Bool = false, background: Bool = true,
             capabilities: [PluginCapability] = [], capacity: Int = 1000,
-            timeout: Duration? = nil, workspaceLimitBytes: Int64 = 24 * 1024 * 1024 * 1024
+            timeout: Duration? = nil, workspaceLimitBytes: Int64 = 24 * 1024 * 1024 * 1024,
+            platforms: [DeviceKind.Platform]? = nil
         ) throws {
             child = Child(answer: answer, exitImmediately: immediate, spawnFailure: spawnFailure)
             var declaration: [String: Any] = ["id": "fetch", "title": "Fetch", "run": ["node", "fetch.js"]]
@@ -83,7 +84,7 @@ struct PluginRunsTests {
             given(plugins).all().willReturn([Plugin(
                 root: root.appendingPathComponent("plugin"),
                 manifest: PluginManifest(name: "build", version: "1", apiVersion: 1,
-                    capabilities: capabilities, commands: [command])
+                    capabilities: capabilities, commands: [command], platforms: platforms)
             )])
             let child = child
             runs = PluginRuns(root: root, capacity: capacity,
