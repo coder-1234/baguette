@@ -113,6 +113,40 @@ struct PluginRunRoutesTests {
         try await f.clean()
     }
 
+    @Test func `should accept an android emulator as a background run target`() async throws {
+        let f = try PluginRunsTests.Fixture()
+        let response = try await Self.respond(try Self.server(f),
+            path: "/plugins/build/commands/fetch/runs?udid=Pixel_API35", method: .post)
+        #expect(response.status == .accepted)
+        try await f.clean()
+    }
+
+    @Test func `should name an unknown run target as a device`() async throws {
+        let f = try PluginRunsTests.Fixture()
+        let response = try await Self.respond(try Self.server(f),
+            path: "/plugins/build/commands/fetch/runs?udid=missing", method: .post)
+        #expect(response.status == .notFound)
+        let body = Body()
+        try await response.body.write(body)
+        let json = try #require(JSONSerialization.jsonObject(with: await body.data) as? [String: Any])
+        #expect(json["error"] as? String == "unknown device: missing")
+        #expect(!f.child.launched)
+        try await f.clean()
+    }
+
+    @Test func `should refuse an app capable background run on a device without apps`() async throws {
+        let f = try PluginRunsTests.Fixture(capabilities: [.apps])
+        let response = try await Self.respond(try Self.server(f),
+            path: "/plugins/build/commands/fetch/runs?udid=Pixel_API35", method: .post)
+        #expect(response.status == .badRequest)
+        let body = Body()
+        try await response.body.write(body)
+        let json = try #require(JSONSerialization.jsonObject(with: await body.data) as? [String: Any])
+        #expect((json["error"] as? String)?.contains("android device Pixel_API35") == true)
+        #expect(!f.child.launched)
+        try await f.clean()
+    }
+
     @Test func `should refuse a background run when its command is synchronous`() async throws {
         let f = try PluginRunsTests.Fixture(background: false)
         #expect(try await Self.respond(try Self.server(f), path: "/plugins/build/commands/fetch/runs",
@@ -250,12 +284,27 @@ struct PluginRunRoutesTests {
     }
 
     private static func server(_ f: PluginRunsTests.Fixture, apps: (any Apps)? = nil) throws -> Server {
-        let simulator = MockSimulator()
-        given(simulator).apps().willReturn(apps ?? MockApps())
-        let simulators = MockSimulators()
-        given(simulators).find(udid: .any).willProduce { $0 == "sim-1" ? simulator : nil }
-        return Server(simulators: simulators, chromes: MockChromes(), plugins: f.plugins,
-            grants: f.grants, pluginRuns: f.runs, allDevices: routeDevices())
+        let installation = apps ?? MockApps()
+        let simulator = device("sim-1", platform: .iOS, reality: .simulated) { $0.register(.apps) { installation } }
+        let android = device("Pixel_API35", platform: .android, reality: .emulated)
+        return Server(simulators: MockSimulators(), chromes: MockChromes(), plugins: f.plugins,
+            grants: f.grants, pluginRuns: f.runs, allDevices: CombinedDevices([simulator, android]))
+    }
+
+    private static func device(_ id: DeviceID, platform: DeviceKind.Platform, reality: DeviceKind.Reality,
+        _ register: (inout Abilities) -> Void = { _ in }) -> any Devices {
+        var abilities = Abilities(device: id.raw)
+        register(&abilities)
+        let device = MockDevice()
+        given(device).id.willReturn(id)
+        given(device).name.willReturn(id.raw)
+        given(device).state.willReturn(.ready)
+        given(device).kind.willReturn(DeviceKind(platform: platform, reality: reality, model: id.raw))
+        given(device).abilities.willReturn(abilities)
+        let devices = MockDevices()
+        given(devices).all.willReturn([device])
+        given(devices).find(id: .any).willProduce { asked in asked == id ? device : nil }
+        return devices
     }
 
     private static func respond(_ server: Server, path: String, method: HTTPRequest.Method = .get,

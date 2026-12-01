@@ -13,7 +13,7 @@ extension Server {
     ) {
         let runs = pluginRuns
         let plugins = plugins
-        let simulators = simulators
+        let devices = allDevices
         let grants = grants
         let origin = "http://\(host):\(port)"
 
@@ -26,7 +26,7 @@ extension Server {
                 qualified: Self.qualifiedCommandParam(request), body: Data(buffer: buffer),
                 udid: request.uri.queryParameters.get("udid").map { String($0) },
                 origin: origin, plugins: plugins,
-                simulators: simulators, grants: grants, runs: runs
+                devices: devices, grants: grants, runs: runs
             )
         }
 
@@ -75,7 +75,7 @@ extension Server {
 
     static func startPluginRun(
         qualified: String, body: Data, udid: String?, origin: String,
-        plugins: any Plugins, simulators: any Simulators, grants: PluginGrants, runs: PluginRuns
+        plugins: any Plugins, devices: any Devices, grants: PluginGrants, runs: PluginRuns
     ) async -> Response {
         let args: PluginArgs?
         do { args = try parsePluginRunArgs(body: body) }
@@ -91,10 +91,18 @@ extension Server {
             var apps: (any Apps)?
             if let udid {
                 guard !udid.isEmpty else { return pluginRunFailure(PluginRuns.Failure.appsUnavailable) }
-                guard let simulator = simulators.find(udid: udid) else {
-                    return pluginRunNotFound("simulator \(udid)")
+                let device: (any Device)?
+                do { device = try devices.find(id: DeviceID(udid)) }
+                catch { return pluginRunTargetRefused("device \(udid): \(error)", status: .conflict) }
+                guard let device else { return pluginRunTargetNotFound(udid) }
+                if plugin.manifest.capabilities.contains(.apps) {
+                    guard let role = try? device.require(.apps) else {
+                        return pluginRunTargetRefused(
+                            "plugin \(plugin.manifest.name) needs app installation, which \(device.kind.platform.rawValue) device \(udid) does not support",
+                            status: .badRequest)
+                    }
+                    apps = role
                 }
-                if plugin.manifest.capabilities.contains(.apps) { apps = simulator.apps() }
             }
             let run = try await runs.start(qualifiedCommand: qualified,
                 context: .init(serverURL: origin, udid: udid, token: "", args: args?.object),
@@ -143,6 +151,16 @@ extension Server {
     private static func pluginRunInvalidBody() -> Response {
         var response = pluginError("run body must be a JSON object containing only an args object (max 64 KiB)",
             status: .badRequest)
+        response.headers[.cacheControl] = "no-store"
+        return response
+    }
+
+    private static func pluginRunTargetNotFound(_ udid: String) -> Response {
+        pluginRunTargetRefused("unknown device: \(udid)", status: .notFound)
+    }
+
+    private static func pluginRunTargetRefused(_ message: String, status: HTTPResponse.Status) -> Response {
+        var response = pluginError(message, status: status)
         response.headers[.cacheControl] = "no-store"
         return response
     }
