@@ -51,5 +51,6 @@ New here? Start with the [README](../README.md). For every flag, see the [comman
 | [vision-pro](features/vision-pro/README.md) | What baguette drives on an Apple Vision Pro simulator today — its screen, Home, logs and apps — and what it refuses. Use when scripting a visionOS simulator or checking why a tap is refused. |
 | [webrtc](features/webrtc/README.md) | Watch a device's live screen in baguette serve over WebRTC (WHEP) instead of the stream WebSocket — H.264 over UDP, for a phone on Wi-Fi, Tailscale or any remote link. Use when the WebSocket view lags or stalls away from the Mac. |
 | [webrtc-kit](features/webrtc-kit/README.md) | WebRTCKit, the Swift sender behind baguette's WebRTC live view — what its resend guard, RTX, STUN, ICE and TURN each do, and when a viewer needs them. Use when choosing serve's --stun / --turn or debugging a WebRTC viewer. |
+| [url-download](features/url-download/README.md) | Download an app from an HTTP(S) URL with optional per-call headers, extract a ZIP or hand an IPA directly to the simulator installer, and poll progress and detailed errors. Use for authenticated build links and signed download URLs. |
 
 **Guides:** [Wire protocol](wire.md) · [`baguette serve` routes](serve.md) · [Architecture](ARCHITECTURE.md) · [How these docs are organised](documentation-design/README.md)
