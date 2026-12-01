@@ -26,6 +26,7 @@
 // overlay mirrors its geometry and reads as a clean rounded rectangle on
 // the phone rather than a boxy bounding box with the side buttons poking
 // through.
+import { appURL } from '../../device/target.js';
 
 function ensureStyles() {
   if (document.getElementById('simFileDropStyles')) return;
@@ -329,8 +330,8 @@ function attach(host, opts) {
     const busy = toast('Adding ' + displayName + '…', 'busy');
     try {
       const res = await fetch(
-        '/devices/' + encodeURIComponent(udid) +
-          '/files?name=' + encodeURIComponent(name),
+        appURL('/devices/' + encodeURIComponent(udid) +
+          '/files?name=' + encodeURIComponent(name)),
         { method: 'POST', body: blob }
       );
       busy.remove();

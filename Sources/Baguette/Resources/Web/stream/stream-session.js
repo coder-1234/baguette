@@ -142,10 +142,7 @@ StreamSession.prototype.stop = function () {
 
 /** `codec`: what the stream is asked to encode in (`auto`, `h265`, `h264`); none asks for H.264. */
 function buildWSUrl(udid, format, version, display, codec) {
-  const loc = window.location;
-  const proto = loc.protocol === 'https:' ? 'wss:' : 'ws:';
-  const base = BaguetteTarget.base;
-  let url = `${proto}//${loc.host}/${base}/${encodeURIComponent(udid)}/stream`
+  let url = BaguetteTarget.wsURL(BaguetteTarget.path(udid, '/stream'))
        + `?format=${encodeURIComponent(format)}`
        + `&version=${encodeURIComponent(version)}`;
   if (display === 'phone' || display === 'carplay') {

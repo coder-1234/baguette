@@ -1,6 +1,7 @@
 // CarPlayFrameRegistry — brand id → CarPlayFrameDefinition + asset base.
 // Static files under /carplay-frames/. Plain fallback is a registry row.
 import { CarPlayFrameDefinition } from './frame-definition.js';
+import { appURL } from '../../device/target.js';
 
 const REGISTRY_URL = '/carplay-frames/registry.json';
 
@@ -40,13 +41,13 @@ class CarPlayFrameRegistry {
     const defUrl = row.definition.startsWith('/')
       ? row.definition
       : '/carplay-frames/' + row.definition;
-    const res = await fetch(defUrl);
+    const res = await fetch(appURL(defUrl));
     if (!res.ok) {
       throw new Error(`CarPlayFrameRegistry: failed to fetch ${defUrl} (${res.status})`);
     }
     const raw = await res.json();
     const definition = Def.parse(raw);
-    const assetBaseUrl = defUrl.replace(/[^/]+$/, '');
+    const assetBaseUrl = appURL(defUrl).replace(/[^/]+$/, '');
     const packed = { definition, assetBaseUrl };
     this.#cache.set(row.id, packed);
     if (id !== row.id) this.#cache.set(id, packed);
@@ -55,7 +56,7 @@ class CarPlayFrameRegistry {
 
   static async #loadIndex() {
     if (this.#index) return this.#index;
-    const res = await fetch(REGISTRY_URL);
+    const res = await fetch(appURL(REGISTRY_URL));
     if (!res.ok) {
       throw new Error(`CarPlayFrameRegistry: failed to fetch registry (${res.status})`);
     }

@@ -31,18 +31,16 @@ function WhepSession(opts) {
  *  plane, the congestion control (`transport-cc`, `remb`, `off`) and the
  *  codec (`h265`, `h264`, `auto`) asked for. */
 WhepSession.whepPath = function (udid, display, congestion, codec) {
-  const base = BaguetteTarget.base;
   const params = [];
   if (display === 'phone' || display === 'carplay') params.push('display=' + encodeURIComponent(display));
   if (congestion) params.push('congestion=' + encodeURIComponent(congestion));
   if (codec) params.push('codec=' + encodeURIComponent(codec));
-  return '/' + base + '/' + encodeURIComponent(udid) + '/whep' + (params.length ? '?' + params.join('&') : '');
+  return BaguetteTarget.path(udid, '/whep' + (params.length ? '?' + params.join('&') : ''));
 };
 
 /** The viewer's control socket, next to the resource the server named. */
 WhepSession.controlUrl = function (location) {
-  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return proto + '//' + window.location.host + location + '/control';
+  return BaguetteTarget.wsURL(location + '/control');
 };
 
 WhepSession.prototype.send = function () { return false; };
@@ -50,7 +48,7 @@ WhepSession.prototype.send = function () { return false; };
 /** The ICE servers the server says its browser should use; none when it names none or can't say. */
 WhepSession.iceServers = async function () {
   try {
-    const response = await window.fetch('/webrtc/ice-servers', { method: 'GET' });
+    const response = await window.fetch(BaguetteTarget.url('/webrtc/ice-servers'), { method: 'GET' });
     if (!response.ok) return [];
     return JSON.parse(await response.text()).iceServers || [];
   } catch (_) { return []; }
@@ -159,7 +157,8 @@ WhepSession.prototype.start = async function () {
     if (onError) onError();
     return;
   }
-  this.location = response.headers.get('Location');
+  // The server names the viewer at its own root; keep it beneath the page's mount.
+  this.location = BaguetteTarget.url(response.headers.get('Location'));
   await peer.setRemoteDescription({ type: 'answer', sdp: body });
 
   const socket = new window.WebSocket(WhepSession.controlUrl(this.location));

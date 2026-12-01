@@ -3,6 +3,7 @@
 // not: a forgotten throttle presents as "the app is slow", days later.
 import { mountView } from '../sheet-view.js';
 import { NetworkPanel } from './internal/network-view.js';
+import { appURL } from '../../device/target.js';
 
 /** The control says whether a throttle is on — in words too, for a screen reader. */
 function markArmed(control, armed, summary) {
@@ -28,7 +29,7 @@ export function networkPanelWith(View) {
     watch({ device, control }) {
       const poll = async () => {
         try {
-          const res = await fetch(`/devices/${encodeURIComponent(device.id)}/network`);
+          const res = await fetch(appURL(`/devices/${encodeURIComponent(device.id)}/network`));
           if (res.ok) {
             const state = await res.json();
             markArmed(control, state.active, state.summary);

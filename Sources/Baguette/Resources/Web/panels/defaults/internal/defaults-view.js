@@ -13,6 +13,7 @@
 // `defaults/preference-rows.js`, where they are unit-tested.
 // See `docs/features/defaults/README.md`.
 import { PreferenceRows } from './preference-rows.js';
+import { appURL } from '../../../device/target.js';
 
 const OTHER = '__other__';
 
@@ -97,7 +98,7 @@ class DefaultsPanel {
 
   get _R() { return PreferenceRows; }
   _$(selector) { return this.host.querySelector(selector); }
-  _url(path) { return `/devices/${encodeURIComponent(this.udid)}${path}`; }
+  _url(path) { return appURL(`/devices/${encodeURIComponent(this.udid)}${path}`); }
 
   _appName() {
     const app = this.apps.find((a) => a.bundleId === this.bundleId);

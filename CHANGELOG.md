@@ -16,6 +16,7 @@ For releases prior to this changelog, see the
 - `POST /devices/<udid>/apps` (and `/files`, and drag-and-drop) installs an `.apk` on an Android emulator with `adb install -r`; adb's `INSTALL_FAILED_…` line comes back in `error`, and an `.apk` on iOS or an `.ipa` on Android is refused by name (`422`). → [docs](docs/features/file-upload/README.md)
 - The `gitlab-artifacts` and `url-download` plugins install on Android emulators too: on Android they pick the job's or download's single `.apk` (or `apkPath`) and return `android-package`, which Baguette installs with `adb install -r -g` — the same installer as `/apps`. The `android-install` plugin is removed. → [docs](docs/features/plugin-runs/README.md)
 - `GET /host/resources.json` — this Mac's memory (available bytes counting reclaimable cache, less memory already swapped out, plus swap used and macOS memory pressure), free disk where simulators and emulators live, and CPU load, so a pool in front of several Macs can choose where to boot the next device.
+- `serve --rootpath /subpath` mounts every route beneath a path, and the web UI keeps its requests, sockets, links and assets beneath whatever mount it was loaded at — so it works behind a reverse proxy at `/proxy/<lease>/` (`X-Forwarded-Prefix` is honoured for the `/` redirect).
 
 ### Fixed
 

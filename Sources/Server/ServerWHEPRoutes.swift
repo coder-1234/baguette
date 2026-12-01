@@ -19,11 +19,12 @@ import WebRTCKit
 /// Design: docs/features/webrtc/design.md.
 extension Server {
     func registerWHEPRoutes(
-        on router: Router<BasicWebSocketRequestContext>,
+        on router: some RouterMethods<BasicWebSocketRequestContext>,
         rejectUntrustedBrowser: @escaping @Sendable (Request) -> Response?,
         trustedWebSocketUpgrade: @escaping @Sendable (Request, BasicWebSocketRequestContext) async throws -> RouterShouldUpgrade
     ) {
         let (devices, viewers) = (allDevices, viewers)
+        let rootPath = rootPath
 
         // The page asks before its offer: its browser gathers its own public
         // address with them, and posts that among its candidates.
@@ -58,8 +59,9 @@ extension Server {
         }
         for path in Self.deviceRoutes("whep/:viewer/control") {
             router.ws(RouterPath(path), shouldUpgrade: trustedWebSocketUpgrade) { inbound, outbound, context in
+                // A socket's request skips `RootPathMiddleware`.
                 await Self.viewerControl(
-                    context.request, devices: devices, viewers: viewers, inbound: inbound, outbound: outbound)
+                    Self.unmounted(context.request, rootPath: rootPath), devices: devices, viewers: viewers, inbound: inbound, outbound: outbound)
             }
         }
     }

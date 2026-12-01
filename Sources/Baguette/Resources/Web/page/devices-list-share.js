@@ -4,10 +4,11 @@
 // action. The list renders an offer as it renders any device, and runs the
 // offer's own action — it knows nothing about Macs.
 import { isDevicesList, sharingOn, shareOffer, pageBrowser } from '../families/mac/share-card.js';
+import { BaguetteTarget } from '../device/target.js';
 
 /** The offers for this page: the Mac's share when the server shares it, else none. */
 export async function shareOffers() {
-  if (!isDevicesList(location.pathname)) return [];
+  if (!isDevicesList(BaguetteTarget.pathname)) return [];
   if (!(await sharingOn(pageBrowser()))) return [];
   return [shareOffer()];
 }

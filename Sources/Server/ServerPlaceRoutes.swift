@@ -12,7 +12,7 @@ import NIOCore
 extension Server {
 
     func registerPlaceRoutes(
-        on router: Router<BasicWebSocketRequestContext>,
+        on router: some RouterMethods<BasicWebSocketRequestContext>,
         rejectUntrustedBrowser: @escaping @Sendable (Request) -> Response?
     ) {
         let devices = allDevices

@@ -31,7 +31,7 @@
   <div id="log"></div>
 
   <script type="module">
-    import { Baguette } from '/baguette/baguette.js';
+    import { Baguette } from './baguette/baguette.js';
 
     const logEl = document.getElementById('log');
     const log = (m, isErr) => {
@@ -54,8 +54,10 @@
 
         // Open the stream WS just to get `send` — frames are
         // ignored in this demo; only input dispatch is exercised.
-        const wsUrl = location.origin.replace(/^http/, 'ws')
-          + `/devices/${encodeURIComponent(udid)}/stream?format=mjpeg&version=v2`;
+        // Beneath the page's own folder, so a proxy mount is kept.
+        const host = new URL('.', location.href).href;
+        const wsUrl = host.replace(/^http/, 'ws')
+          + `devices/${encodeURIComponent(udid)}/stream?format=mjpeg&version=v2`;
         ws = new WebSocket(wsUrl);
         ws.binaryType = 'arraybuffer';
         ws.onopen   = () => log('WS open');
@@ -66,7 +68,7 @@
           if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(payload));
         };
 
-        sim = await Baguette.use({ host: location.origin, udid, send, log });
+        sim = await Baguette.use({ host, udid, send, log });
         sim.mount(document.getElementById('host'));
         log(`mounted ${sim.identity.name} (${sim.buttons.length} buttons)`);
       } catch (e) {

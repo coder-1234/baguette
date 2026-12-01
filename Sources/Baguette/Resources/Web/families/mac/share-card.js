@@ -5,6 +5,7 @@
 //
 //   { width, height, devicePixelRatio, userAgent, search, fetch }
 import { MacShare } from './share.js';
+import { appURL } from '../../device/target.js';
 
 /** Ask the Mac for the display; where its page opens. Throws why it made none. */
 export async function startShare({ room, use }, browser) {
@@ -116,7 +117,7 @@ export function shareOffer(browser = null, open = null) {
       kind: { platform: 'macOS', reality: 'physical', model: 'A display for this screen', os: 'macOS' },
     },
     action: 'Share…',
-    run: (anchor) => openShareChoice(anchor, browser || pageBrowser(), open || ((url) => location.assign(url))),
+    run: (anchor) => openShareChoice(anchor, browser || pageBrowser(), open || ((url) => location.assign(appURL(url)))),
   };
 }
 
@@ -171,6 +172,6 @@ export function pageBrowser() {
     get devicePixelRatio() { return window.devicePixelRatio; },
     userAgent: navigator.userAgent,
     search: location.search,
-    fetch: (url, init) => fetch(url, init),
+    fetch: (url, init) => fetch(appURL(url), init),
   };
 }

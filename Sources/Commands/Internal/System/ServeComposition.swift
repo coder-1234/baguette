@@ -56,6 +56,7 @@ extension ServeCommand {
             host: host,
             port: port,
             allowedHosts: allowedHosts,
+            rootPath: try RootPath(rootpath),
             cameraSessions: cameraSessions,
             devices: companions,
             twinScreens: twinScreens,

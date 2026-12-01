@@ -5,7 +5,7 @@ import Foundation
 import WebRTCKit
 
 /// `baguette serve [--port 8421] [--host 127.0.0.1] [--device-set …]`
-/// `             [--allowed-hosts …] [--plugin-dir …] [--no-plugins]`
+/// `             [--rootpath /subpath] [--allowed-hosts …] [--plugin-dir …] [--no-plugins]`
 /// `             [--webrtc-ports 8190-8194] [--stun stun:host:port]`
 /// `             [--turn turn:host:port --turn-user … --turn-pass …]`
 ///
@@ -23,6 +23,9 @@ struct ServeCommand: AsyncParsableCommand {
 
     @Option(name: .long, help: "Host / interface to bind to")
     var host: String = "127.0.0.1"
+
+    @Option(name: .long, help: "Mount all HTTP and WebSocket routes beneath this URL path")
+    var rootpath: String = "/"
 
     @Option(name: .long, help: "Custom CoreSimulator device-set path")
     var deviceSet: String?
@@ -84,6 +87,8 @@ struct ServeCommand: AsyncParsableCommand {
     }
 
     func validate() throws {
+        do { _ = try RootPath(rootpath) }
+        catch { throw ValidationError(String(describing: error)) }
         guard let turnURL else { return }
         guard turnUser != nil, turnPass != nil else { throw ValidationError("--turn needs --turn-user and --turn-pass") }
         guard turn != nil else {

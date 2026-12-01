@@ -383,7 +383,6 @@ Sim3DPanel.prototype.start = function () {
   Object.keys(this.variants).forEach((set) => {
     params.append('variant', set + ':' + this.variants[set]);
   });
-  const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const base = BaguetteTarget.path(this.udid, '');
   const path = base + '/stream.3d.' + this.format + '?' + params.toString();
   this.setState('Loading model…', true);
@@ -391,7 +390,7 @@ Sim3DPanel.prototype.start = function () {
     udid: this.udid,
     format: this.format,
     canvas: this.canvas,
-    url: scheme + '//' + location.host + path,
+    url: BaguetteTarget.wsURL(path),
     onFps: (fps) => {
       if (generation === this.generation && this.onFps && fps > 0) {
         this.onFps(fps);

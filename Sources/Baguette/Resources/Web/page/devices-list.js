@@ -2,6 +2,7 @@
 // Android, from `/devices.json`; what each row offers comes from the
 // device's abilities, never from which family it is.
 import { DeviceFilter } from './internal/device-filter.js';
+import { appURL } from '../device/target.js';
 
 /** The devices list. `offers()`: what families offer beyond the server's
  *  list (a display this Mac can make for this screen), each a device listing
@@ -237,7 +238,7 @@ export function devicesList({ offers = () => [] } = {}) {
     const actions = [];
     if (device.state === 'ready' && can('screen')) {
       if (!can('touch')) actions.push('<span class="asc-sim-badge">View-only</span>');
-      actions.push(`<a class="asc-sim-button" href="/devices/${encodeURIComponent(device.id)}">Open</a>`);
+      actions.push(`<a class="asc-sim-button" href="${appURL(`/devices/${encodeURIComponent(device.id)}`)}">Open</a>`);
     }
     if (can('power')) {
       const verb = device.state === 'off' ? 'boot' : device.state === 'ready' ? 'shutdown' : null;
@@ -341,7 +342,7 @@ export function devicesList({ offers = () => [] } = {}) {
           <select class="asc-sim-select" id="ascSimPlatform">${platformOptions()}</select>
           <select class="asc-sim-select" id="ascSimReality">${realityOptions()}</select>
           <select class="asc-sim-select" id="ascSimOS">${osOptions()}</select>
-          <a class="asc-sim-button" id="ascSimFarm" href="/farm">Device Farm</a>
+          <a class="asc-sim-button" id="ascSimFarm" href="${appURL('/farm')}">Device Farm</a>
           <button class="asc-sim-button" id="ascSimRefresh">Refresh</button>
         </div>
         ${body}
@@ -359,7 +360,7 @@ export function devicesList({ offers = () => [] } = {}) {
   }
 
   async function fetchDevices() {
-    const response = await fetch('/devices.json', { cache: 'no-store' });
+    const response = await fetch(appURL('/devices.json'), { cache: 'no-store' });
     if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
     const json = await response.json();
     return (json.devices || []).map(rowOf)
@@ -386,7 +387,7 @@ export function devicesList({ offers = () => [] } = {}) {
   async function postPower(action, id) {
     // POST /devices/<id>/<action> — any device that can be turned on and off.
     const response = await fetch(
-      `/devices/${encodeURIComponent(id)}/${encodeURIComponent(action)}`,
+      appURL(`/devices/${encodeURIComponent(id)}/${encodeURIComponent(action)}`),
       { method: 'POST' }
     );
     if (!response.ok) throw new Error(`${action} failed: ${response.status}`);

@@ -16,6 +16,7 @@
 // instead of a live webcam: pick image/video, choose a file (POSTed to
 // `/devices/<udid>/camera-source`), then Start. The Mac side decodes
 // and fits it into the same shared buffer, so the dylib is unchanged.
+import { appURL, wsURL } from '../../../device/target.js';
 
 function escapeHTML(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({
@@ -95,8 +96,7 @@ class CameraPanel {
   // --- WS ---
 
   _openSocket() {
-    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const url = `${proto}//${location.host}/devices/${encodeURIComponent(this.udid)}/camera`;
+    const url = wsURL(`/devices/${encodeURIComponent(this.udid)}/camera`);
     const ws = new WebSocket(url);
     this.ws = ws;
     ws.onmessage = (ev) => this._onMessage(ev);
@@ -391,7 +391,7 @@ class CameraPanel {
     setStatus('var(--text-muted,#94a3b8)', 'uploading ' + file.name + '…');
     try {
       const url = `/devices/${encodeURIComponent(udid)}/camera-source?name=${encodeURIComponent(file.name)}`;
-      const res = await fetch(url, { method: 'POST', body: file });
+      const res = await fetch(appURL(url), { method: 'POST', body: file });
       const data = await res.json().catch(() => ({}));
       if (isStale()) return;
       if (!res.ok || !data.ok) {

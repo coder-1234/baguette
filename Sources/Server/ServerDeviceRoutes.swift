@@ -44,8 +44,8 @@ extension Server {
 
     /// Where the devices list is, on the host and port `serve` binds —
     /// what it prints when it starts.
-    static func devicesPage(host: String, port: Int) -> String {
-        "http://\(host):\(port)/devices"
+    static func devicesPage(host: String, port: Int, rootPath: RootPath = try! RootPath()) -> String {
+        "http://\(host):\(port)\(rootPath.route("/devices"))"
     }
 
     /// The `/devices/:udid/…` route that replaces an old
@@ -113,7 +113,7 @@ extension Server {
     /// its kind, its state and what it can do, so the page shows only the
     /// controls the device has abilities for.
     func registerDeviceListingRoute(
-        on router: Router<BasicWebSocketRequestContext>,
+        on router: some RouterMethods<BasicWebSocketRequestContext>,
         rejectUntrustedBrowser: @escaping @Sendable (Request) -> Response?
     ) {
         let devices = allDevices

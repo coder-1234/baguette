@@ -2,6 +2,7 @@
 // text, a hand over a link), heard on `/mac/pointer` and given to the page's
 // own pointer (LocalPointer): the browser's cursor for a mouse, a drawn image
 // for a finger. Each image is fetched once by id.
+import { appURL, wsURL } from '../../../device/target.js';
 const PointerShape = {
   /** A shape from a socket message; null for anything else. */
   fromMessage(text) {
@@ -10,7 +11,7 @@ const PointerShape = {
     if (!message || message.type !== 'pointer' || !message.id) return null;
     return {
       id: message.id,
-      image: '/mac/pointer/' + encodeURIComponent(message.id) + '.png',
+      image: appURL('/mac/pointer/' + encodeURIComponent(message.id) + '.png'),
       hotspot: { x: message.hotspot[0], y: message.hotspot[1] },
       size: { width: message.size[0], height: message.size[1] },
     };
@@ -29,8 +30,7 @@ const PointerShape = {
 
   /** Follow the Mac's pointer shape: each change handed to `apply`. */
   follow(apply) {
-    const scheme = location.protocol === 'https:' ? 'wss://' : 'ws://';
-    const socket = new WebSocket(scheme + location.host + '/mac/pointer');
+    const socket = new WebSocket(wsURL('/mac/pointer'));
     let newest = 0;
     socket.onmessage = (e) => {
       const shape = PointerShape.fromMessage(e.data);

@@ -17,7 +17,7 @@ extension Server {
     /// payload exactly as the app should receive it; `bundleId` may be
     /// left off when the payload carries `Simulator Target Bundle`.
     func registerNotifyRoutes(
-        on router: Router<BasicWebSocketRequestContext>,
+        on router: some RouterMethods<BasicWebSocketRequestContext>,
         rejectUntrustedBrowser: @escaping @Sendable (Request) -> Response?
     ) {
         let devices = allDevices

@@ -18,7 +18,7 @@ extension Server {
     /// `GET    …/status-bar`   the current overrides, so the panel hydrates
     /// `DELETE …/status-bar`   clear them
     func registerScreenStateRoutes(
-        on router: Router<BasicWebSocketRequestContext>,
+        on router: some RouterMethods<BasicWebSocketRequestContext>,
         rejectUntrustedBrowser: @escaping @Sendable (Request) -> Response?
     ) {
         let devices = allDevices

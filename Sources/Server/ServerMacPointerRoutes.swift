@@ -11,7 +11,7 @@ import NIOCore
 /// by its id. See docs/features/mac-screen/README.md#input.
 extension Server {
     func registerMacPointerRoutes(
-        on router: Router<BasicWebSocketRequestContext>,
+        on router: some RouterMethods<BasicWebSocketRequestContext>,
         rejectUntrustedBrowser: @escaping @Sendable (Request) -> Response?,
         trustedWebSocketUpgrade: @escaping @Sendable (Request, BasicWebSocketRequestContext) async throws -> RouterShouldUpgrade
     ) {
