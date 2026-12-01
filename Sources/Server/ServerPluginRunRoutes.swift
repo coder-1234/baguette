@@ -26,7 +26,7 @@ extension Server {
             return await Self.startPluginRun(
                 qualified: Self.qualifiedCommandParam(request), body: Data(buffer: buffer),
                 udid: request.uri.queryParameters.get("udid").map { String($0) },
-                origin: origin, rootPath: rootPath, plugins: plugins,
+                origin: origin, rootPath: rootPath, prefix: Self.forwardedPrefix(request), plugins: plugins,
                 devices: devices, grants: grants, runs: runs
             )
         }
@@ -75,7 +75,7 @@ extension Server {
     }
 
     static func startPluginRun(
-        qualified: String, body: Data, udid: String?, origin: String, rootPath: RootPath,
+        qualified: String, body: Data, udid: String?, origin: String, rootPath: RootPath, prefix: String = "",
         plugins: any Plugins, devices: any Devices, grants: PluginGrants, runs: PluginRuns
     ) async -> Response {
         let args: PluginArgs?
@@ -114,7 +114,7 @@ extension Server {
                 context: .init(serverURL: origin, udid: udid, token: "", args: args?.object, platform: platform),
                 plugins: plugins, grants: grants, apps: apps)
             var response = pluginRunResponse(run, status: .accepted)
-            response.headers[.location] = rootPath.route("/runs/\(run.id).json")
+            response.headers[.location] = prefix + rootPath.route("/runs/\(run.id).json")
             return response
         } catch {
             return pluginRunFailure(error)
