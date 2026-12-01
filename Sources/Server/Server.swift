@@ -65,6 +65,7 @@ struct Server: Sendable {
     /// carries exactly its manifest's declared capabilities and dies
     /// with the command. See `PluginGrants`.
     let grants: PluginGrants
+    let pluginRuns: PluginRuns
 
     /// Per-simulator motion state. A reference type held by this struct
     /// because motion is the one surface here that *is* stateful: the
@@ -107,6 +108,7 @@ struct Server: Sendable {
         port: Int = 8421,
         allowedHosts: [String] = [],
         grants: PluginGrants = PluginGrants(),
+        pluginRuns: PluginRuns = PluginRuns(),
         motionSessions: MotionSessions = MotionSessions(),
         cameraSessions: CameraSessions = CameraSessions(guestTerminated: { _ in false }),
         devices: LiveCompanionPhones = LiveCompanionPhones(),
@@ -134,6 +136,7 @@ struct Server: Sendable {
         self.port = port
         self.allowedHosts = Set(allowedHosts.map { $0.lowercased() })
         self.grants = grants
+        self.pluginRuns = pluginRuns
     }
 
     /// Exposed for tests — build the router without binding a port.
@@ -208,6 +211,7 @@ struct Server: Sendable {
         router.get("/simulators/:udid") { _, _ in Self.staticAsset("sim.html") }
 
         registerPluginRoutes(on: router, rejectUntrustedBrowser: rejectUntrustedBrowser)
+        registerPluginRunRoutes(on: router, rejectUntrustedBrowser: rejectUntrustedBrowser)
         registerBakeryRoutes(on: router, rejectUntrustedBrowser: rejectUntrustedBrowser)
         registerInterfaceRoutes(on: router, rejectUntrustedBrowser: rejectUntrustedBrowser)
         registerScreenStateRoutes(on: router, rejectUntrustedBrowser: rejectUntrustedBrowser)
