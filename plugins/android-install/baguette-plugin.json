@@ -1,0 +1,25 @@
+{
+  "name": "android-install",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "description": "Download an APK from GitLab or an approved URL and install it on an Android emulator with adb",
+  "icon": "android",
+  "platforms": ["android"],
+  "capabilities": [],
+  "contributes": {
+    "commands": [
+      {
+        "id": "install-url",
+        "title": "Install APK from URL",
+        "run": ["python3", "bin/install.py"],
+        "background": {"timeoutSeconds": 3600, "environment": ["ANDROID_HOME", "HOME"]}
+      },
+      {
+        "id": "install-gitlab",
+        "title": "Install APK from GitLab job",
+        "run": ["python3", "bin/install.py"],
+        "background": {"timeoutSeconds": 3600, "environment": ["GITLAB_TOKEN", "GITLAB_HOST", "ANDROID_HOME", "HOME"]}
+      }
+    ]
+  }
+}
