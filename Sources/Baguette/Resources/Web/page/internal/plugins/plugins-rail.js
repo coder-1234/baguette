@@ -29,6 +29,13 @@ import { PluginRowAction } from './plugin-row-action.js';
 import { PluginPrompt } from './plugin-prompt.js';
 import { PluginControl } from './plugin-control.js';
 
+// Status replies that will not change on retry: stop polling and say why.
+const STOPPED_RUN_STATUS = {
+  410: 'The run is no longer available (device released).',
+  404: 'Run not found. Baguette may have restarted.',
+  403: 'Not allowed to check this run.',
+};
+
 const ICONS = {
   accessibility: '<circle cx="12" cy="4.5" r="1.8"/><path d="M4.5 8.5h15M12 8v6M12 14l-3.5 6M12 14l3.5 6"/>',
   reload:        '<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/>',
@@ -624,7 +631,7 @@ class PluginPanels {
   }
 
   runFinished(run) {
-    return ['succeeded', 'failed', 'cancelled'].includes(run.state);
+    return !!run.stopped || ['succeeded', 'failed', 'cancelled'].includes(run.state);
   }
 
   backgroundBusy(panel) {
@@ -688,7 +695,9 @@ class PluginPanels {
   scheduleRunPoll(pluginName, panel, run) {
     if (!run.id || this.runFinished(run)) return;
     window.clearTimeout(this.runPollTimer);
-    this.runPollTimer = window.setTimeout(() => this.pollBackground(pluginName, panel), 1000);
+    // Back off while status is unavailable: 1s, 2s, 4s … capped at 30s.
+    const delay = Math.min(30000, 1000 * 2 ** Math.max(0, (run.failures || 0) - 1));
+    this.runPollTimer = window.setTimeout(() => this.pollBackground(pluginName, panel), delay);
   }
 
   async pollBackground(pluginName, panel) {
@@ -700,14 +709,21 @@ class PluginPanels {
       const res = await fetch('/runs/' + encodeURIComponent(run.id) + '.json', {
         method: 'GET', cache: 'no-store',
       });
+      if (STOPPED_RUN_STATUS[res.status]) {
+        if (generation !== this.panelGeneration) return;
+        Object.assign(run, { stopped: STOPPED_RUN_STATUS[res.status], statusUnavailable: false });
+        this.renderBackground(pluginName, panel);
+        return;
+      }
       if (!res.ok) throw new Error('Status unavailable');
       const payload = await res.json();
       if (!this.validRun(payload, source, run.id)) throw new Error('Invalid run status');
       if (generation !== this.panelGeneration) return;
-      Object.assign(run, payload, { statusUnavailable: false });
+      Object.assign(run, payload, { statusUnavailable: false, failures: 0 });
     } catch (_) {
       if (generation !== this.panelGeneration) return;
       run.statusUnavailable = true;
+      run.failures = (run.failures || 0) + 1;
     }
     if (generation !== this.panelGeneration) return;
     this.renderBackground(pluginName, panel);
@@ -719,7 +735,7 @@ class PluginPanels {
     const labels = { queued: 'Queued', running: 'Running', succeeded: 'Succeeded', failed: 'Failed', cancelled: 'Cancelled' };
     const label = !run ? 'Ready'
       : run.unconfirmed ? 'Start not confirmed. The job may still be running; do not resubmit. Check the server before trying again.'
-      : run.starting ? 'Starting…' : labels[run.state];
+      : run.starting ? 'Starting…' : run.stopped || labels[run.state];
     let html = '<div class="plugin-status plugin-run-status" role="status" aria-live="polite">'
       + '<strong>' + escapeHTML(label) + '</strong>';
     if (run) {
@@ -733,7 +749,7 @@ class PluginPanels {
           ? (bytes / 1024).toFixed(1) + ' KiB' : (bytes / 1048576).toFixed(1) + ' MiB') + ' downloaded</div>';
       }
       if (run.id) html += '<div class="plugin-run-id">Run: ' + escapeHTML(run.id) + '</div>';
-      if (run.statusUnavailable) html += '<div>Status temporarily unavailable; retrying. The job has not been restarted.</div>';
+      if (run.statusUnavailable && !run.stopped) html += '<div>Status temporarily unavailable; retrying. The job has not been restarted.</div>';
       if (run.message) html += '<div class="plugin-run-message">' + escapeHTML(run.message) + '</div>';
     }
     this.renderShell(pluginName, panel, html + '</div>');

@@ -28,9 +28,10 @@ for (const name of ['gitlab-artifacts', 'url-download']) {
 
 function fixture(t) {
   const timers = new Map();
+  const delays = [];
   let nextTimer = 0;
   globalThis.window = {
-    setTimeout(fn) { const id = ++nextTimer; timers.set(id, fn); return id; },
+    setTimeout(fn, ms) { const id = ++nextTimer; timers.set(id, fn); delays.push(ms); return id; },
     clearTimeout(id) { timers.delete(id); },
   };
   t.after(() => { delete globalThis.window; });
@@ -47,7 +48,7 @@ function fixture(t) {
     return { ok: reply.status >= 200 && reply.status < 300, status: reply.status,
       json: async () => reply.body };
   });
-  return { ui, requests, timers, reply(value) { reply = value; }, async tick() {
+  return { ui, requests, timers, delays, reply(value) { reply = value; }, async tick() {
     const [id, fn] = timers.entries().next().value;
     timers.delete(id);
     await fn();
@@ -283,4 +284,31 @@ test('should leave a newly opened panel untouched when the old start completes',
   assert.match(f.ui.host.innerHTML, /Ready/);
   assert.equal(f.timers.size, 0);
   assert.equal(f.ui.backgroundRuns.get(panel.body.source).id, 'run-1');
+});
+
+for (const [status, message] of [[410, /no longer available \(device released\)/], [404, /Run not found/], [403, /Not allowed/]]) {
+  test(`should stop polling and explain why when run status returns ${status}`, async t => {
+    const f = fixture(t);
+    await f.ui.open('build', panel);
+    await f.ui.startBackground('build', panel, { url: 'https://builds.example.com/app.zip' });
+    f.reply({ status, body: {} });
+    await f.tick();
+    assert.match(f.ui.host.innerHTML, message);
+    assert.doesNotMatch(f.ui.host.innerHTML, /retrying/);
+    assert.equal(f.timers.size, 0);
+    assert.equal(f.ui.backgroundBusy(panel), false);
+  });
+}
+
+test('should back off up to 30s while run status is unavailable and reset after a reply', async t => {
+  const f = fixture(t);
+  await f.ui.open('build', panel);
+  await f.ui.startBackground('build', panel, { url: 'https://builds.example.com/app.zip' });
+  f.reply({ status: 503, body: {} });
+  for (let i = 0; i < 7; i++) await f.tick();
+  assert.deepEqual(f.delays, [1000, 1000, 2000, 4000, 8000, 16000, 30000, 30000]);
+  assert.match(f.ui.host.innerHTML, /retrying/);
+  f.reply({ status: 200, body: { ...queued, state: 'running' } });
+  await f.tick();
+  assert.equal(f.delays.at(-1), 1000);
 });
