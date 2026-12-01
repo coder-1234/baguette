@@ -47,7 +47,8 @@ public enum RTCPFeedback: Equatable, Sendable {
             let lost = stride(from: 0, to: fci.count - fci.count % 4, by: 4).flatMap { i -> [UInt16] in
                 let pid = UInt16(fci[i]) << 8 | UInt16(fci[i + 1])
                 let mask = UInt16(fci[i + 2]) << 8 | UInt16(fci[i + 3])
-                return [pid] + (0..<16).filter { mask & (1 << $0) != 0 }.map { pid &+ UInt16($0) &+ 1 }
+                let bits: [Int] = (0..<16).filter { (bit: Int) -> Bool in mask & (UInt16(1) << UInt16(bit)) != 0 }
+                return [pid] + bits.map { (bit: Int) -> UInt16 in pid &+ UInt16(bit) &+ 1 }
             }
             return lost.isEmpty ? nil : .lost(lost)
         case (psfb, 15):

@@ -93,7 +93,7 @@ final class RTPReceiver: ScreenReceiver, @unchecked Sendable {
     }
 
     private func configureDecoder(with parameterSets: [Data]) {
-        let (existing, screen, onPicture) = lock.withLock { (decoder, screen, onPicture) }
+        let (existing, screen, onPicture) = lock.withLock { (self.decoder, self.screen, self.onPicture) }
         guard let onPicture else { return }
         let decoder = existing ?? makeDecoder()
         do {
