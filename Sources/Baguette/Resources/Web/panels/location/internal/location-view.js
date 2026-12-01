@@ -39,6 +39,7 @@
 //     own simulated position can't be queried — this is the Mac's GPS.)
 //   • The Walk pin's dead reckoning — the device is the authority, but
 //     it can't be polled, so the pin shows where we believe it is.
+import { appURL } from '../../../device/target.js';
 
 // Apple Park — a friendly default centre when the device has no pin yet.
 const DEFAULT_CENTER = [37.3349, -122.0090];
@@ -517,7 +518,7 @@ class LocationPanel {
   }
 
   _applyMotionToggle(on) {
-    const url = `/devices/${encodeURIComponent(this.udid)}/motion`;
+    const url = appURL(`/devices/${encodeURIComponent(this.udid)}/motion`);
     if (!on) {
       this._stopMotionPoll();
       // A failed DELETE must not read as stopped: the dylib is still armed,
@@ -575,7 +576,7 @@ class LocationPanel {
   }
 
   _refreshMotion() {
-    fetch(`/devices/${encodeURIComponent(this.udid)}/motion`)
+    fetch(appURL(`/devices/${encodeURIComponent(this.udid)}/motion`))
       .then((res) => (res.ok ? res.json() : Promise.reject(res)))
       .then((state) => {
         const box = this.host.querySelector('#nativeLocationMotion');
@@ -1148,7 +1149,7 @@ class LocationPanel {
   // repaints the live position every frame and must not have it
   // stomped by a "sent ✓" from an in-flight vector.
   _post(body, { quiet = false } = {}) {
-    return fetch(`/devices/${encodeURIComponent(this.udid)}/location`, {
+    return fetch(appURL(`/devices/${encodeURIComponent(this.udid)}/location`), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -1160,7 +1161,7 @@ class LocationPanel {
   }
 
   _clear() {
-    fetch(`/devices/${encodeURIComponent(this.udid)}/location`, { method: 'DELETE' })
+    fetch(appURL(`/devices/${encodeURIComponent(this.udid)}/location`), { method: 'DELETE' })
       .then((res) => this._readout(res.ok ? 'Cleared — live location restored.' : 'Clear failed.'))
       .catch(() => this._readout('Clear failed — network error.'));
     this._reset();

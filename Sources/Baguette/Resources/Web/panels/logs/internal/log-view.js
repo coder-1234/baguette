@@ -33,6 +33,7 @@
 //     front of the list (DOM + memory) to bound both.
 //   - Hidden hosts skip rendering entirely; on reveal we do one
 //     full rebuild to catch up.
+import { wsURL as targetWS } from '../../../device/target.js';
 
 const MAX_LINES = 1500;
 
@@ -123,14 +124,11 @@ function buildShell(host, opts) {
 }
 
 function wsURL(udid, level, style, bundleId) {
-  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const params = new URLSearchParams();
   params.set('level', level);
   params.set('style', style);
   if (bundleId) params.set('bundleId', bundleId);
-  return proto + '//' + location.host
-    + '/devices/' + encodeURIComponent(udid) + '/logs?'
-    + params.toString();
+  return targetWS('/devices/' + encodeURIComponent(udid) + '/logs?' + params.toString());
 }
 
 // Treat the list as auto-scrolling when the user is within this

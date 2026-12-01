@@ -5,6 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Share this Mac — Baguette</title>
+<script>
+// Resolve relative assets beneath the app mount on list and device routes:
+// `/proxy/<lease>/devices/<udid>` keeps `/proxy/<lease>/` (device/target.js).
+(function () {
+  const pathname = location.pathname;
+  const route = pathname.match(/^(.*)(\/(?:simulators|devices)(?:\/[^/]+)?\/*|\/farm(?:\/farm\.html)?\/*|\/mac\/share\/*|\/(?:baguette-demo|sim)\.html)$/);
+  const base = document.createElement('base');
+  base.href = new URL(route ? route[1] + '/' : './', location.href).href;
+  document.head.appendChild(base);
+})();
+</script>
 <style>
   /* The page around the card: the card brings its own look (families/mac/share-card.js). */
   body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 16px; background: #f8fafc; }
@@ -16,8 +27,8 @@
 <main id="share"></main>
 <script type="module">
   // Kept for compatibility: the same card the devices page shows.
-  import { mountShareCard, pageBrowser } from '/families/mac/share-card.js';
-  mountShareCard(document.getElementById('share'), pageBrowser(), (url) => location.replace(url));
+  import { mountShareCard, pageBrowser } from './families/mac/share-card.js';
+  mountShareCard(document.getElementById('share'), pageBrowser(), (url) => location.replace(new URL(url.replace(/^\/+/, ''), document.baseURI).href));
 </script>
 </body>
 </html>

@@ -9,7 +9,7 @@ extension Server {
 
     func run() async throws {
         let router = makeRouter()
-        log("listening on \(Self.devicesPage(host: host, port: port))")
+        log("listening on \(Self.devicesPage(host: host, port: port, rootPath: rootPath))")
 
         let app = Application(
             router: router,

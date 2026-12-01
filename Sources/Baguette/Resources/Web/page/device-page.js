@@ -26,6 +26,7 @@ import { pluginsView as pluginsViewOf } from './internal/plugins-view.js';
 import { toolbarView } from './internal/toolbar-view.js';
 import { toolbarLayout as toolbarLayoutOf } from './internal/toolbar-layout.js';
 import { pageActions } from './internal/actions.js';
+import { BaguetteTarget, appURL } from '../device/target.js';
 
 export function devicePage() {
 
@@ -34,7 +35,7 @@ export function devicePage() {
   // `/devices/`. UDIDs never contain `/`, so the second segment
   // being non-empty is the discriminator.
   function deepLinkUdid() {
-    const parts = location.pathname.split('/').filter(Boolean);
+    const parts = BaguetteTarget.pathname.split('/').filter(Boolean);
     if (parts.length !== 2) return null;
     if (parts[0] !== 'simulators' && parts[0] !== 'devices') return null;
     const u = decodeURIComponent(parts[1]);
@@ -53,7 +54,7 @@ export function devicePage() {
   let device = null;
   /** This server's devices (device/devices.js), made on first use. */
   let devicesUI = null;
-  const serverDevices = () => devicesUI || (devicesUI = serverDevicesOf((u, i) => fetch(u, i)));
+  const serverDevices = () => devicesUI || (devicesUI = serverDevicesOf((u, i) => fetch(appURL(u), i)));
   let deviceAbilities = null;
   const can = (ability) => deviceAbilities === null || deviceAbilities.includes(ability);
 
@@ -295,7 +296,7 @@ export function devicePage() {
   // hinge brings it in.
   function useSimulator(definitionURL) {
     return Baguette.use({
-      host: location.origin,
+      host: BaguetteTarget.origin,
       udid,
       definitionURL,
       send: (payload) => {
@@ -315,7 +316,7 @@ export function devicePage() {
 
   async function readHinge() {
     try {
-      const res = await fetch(`/devices/${encodeURIComponent(udid)}/hinge`);
+      const res = await fetch(appURL(`/devices/${encodeURIComponent(udid)}/hinge`));
       return res.ok ? await res.json() : null;
     } catch (e) { return null; }
   }
@@ -479,7 +480,7 @@ export function devicePage() {
   let _templatePromise = null;
   function fetchTemplate() {
     if (_templatePromise) return _templatePromise;
-    _templatePromise = fetch('/page/device-page.html')
+    _templatePromise = fetch(appURL('/page/device-page.html'))
         .then((r) => (r.ok ? r.text() : ''))
         .then((html) => {
           if (!html) return '';
@@ -568,7 +569,7 @@ export function devicePage() {
       // window.close (only works for script-opened tabs) then fall
       // back to navigating to the list.
       try { window.close(); } catch (_) { /* ignore */ }
-      if (!window.closed) location.href = '/devices';
+      if (!window.closed) location.href = appURL('/devices');
     });
     actions.on('setFormat', (next) => live().setFormat(next));
     actions.on('setCodec', (next) => live().setCodec(next));
@@ -603,7 +604,7 @@ export function devicePage() {
     // the cue page/devices-stream.js reads on load to auto-open the same
     // device's stream view without an extra click.
     actions.on('openSidebarView', () => {
-      location.href = '/devices#stream=' + encodeURIComponent(udid);
+      location.href = appURL('/devices#stream=' + encodeURIComponent(udid));
     });
 
     // Orientation cycle — one click advances 90° CW. Cycle length
@@ -649,7 +650,7 @@ export function devicePage() {
       get devicePixelRatio() { return window.devicePixelRatio; },
       userAgent: navigator.userAgent,
       location,
-      fetch: (url, init) => fetch(url, init),
+      fetch: (url, init) => fetch(appURL(url), init),
       on: (event, fn) => window.addEventListener(event, fn),
       setTimeout: (fn, ms) => setTimeout(fn, ms),
       clearTimeout: (t) => clearTimeout(t),

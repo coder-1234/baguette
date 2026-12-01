@@ -13,7 +13,7 @@ extension Server {
     /// pool in front of several Macs can choose where to boot the next
     /// device. Behind the same browser-trust check as `/simulators.json`.
     func registerHostRoutes(
-        on router: Router<BasicWebSocketRequestContext>,
+        on router: some RouterMethods<BasicWebSocketRequestContext>,
         rejectUntrustedBrowser: @escaping @Sendable (Request) -> Response?,
         gauge: any HostGauge = MachHostGauge()
     ) {

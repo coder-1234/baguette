@@ -16,14 +16,14 @@ struct PluginRunRoutesTests {
     @Test func `should accept a background run and retain its outcome after cleanup`() async throws {
         let f = try PluginRunsTests.Fixture(immediate: false)
         let server = try Self.server(f)
-        let response = try await Self.respond(server, path: "/plugins/build/commands/fetch/runs?udid=sim-1",
+        let response = try await Self.respond(server, path: "/team/plugins/build/commands/fetch/runs?udid=sim-1",
             method: .post, body: #"{"args":{"ref":"main","token":"caller","workspace":"caller"}}"#)
         #expect(response.status == .accepted)
         #expect(response.headers[.cacheControl] == "no-store")
         let location = try #require(response.headers[.location])
-        #expect(location.hasPrefix("/runs/"))
+        #expect(location.hasPrefix("/team/runs/"))
         #expect(location.hasSuffix(".json"))
-        let id = String(location.dropFirst("/runs/".count).dropLast(5))
+        let id = String(location.dropFirst("/team/runs/".count).dropLast(5))
         let run = try #require(await f.runs.get(id))
         let accepted = try await Self.runJSON(response)
         #expect(accepted.id == run.id)
@@ -34,7 +34,7 @@ struct PluginRunRoutesTests {
         #expect(run.udid == "sim-1")
         try await PluginRunsTests.eventually { f.child.launched }
         let payload = try #require(JSONSerialization.jsonObject(with: f.child.stdin) as? [String: Any])
-        #expect(payload["url"] as? String == "http://127.0.0.1:8421")
+        #expect(payload["url"] as? String == "http://127.0.0.1:8421/team")
         #expect(payload["token"] as? String != "caller")
         #expect(payload["workspace"] as? String != "caller")
         #expect((payload["args"] as? [String: String])?["ref"] == "main")
@@ -45,7 +45,7 @@ struct PluginRunRoutesTests {
         #expect(retained.headers[.cacheControl] == "no-store")
         #expect(await f.runs.get(id)?.state == .succeeded)
         #expect(try await Self.runJSON(retained).state == .succeeded)
-        #expect(try await Self.respond(server, path: "/runs/\(id)").status == .notFound)
+        #expect(try await Self.respond(server, path: "/team/runs/\(id)").status == .notFound)
         #expect(!FileManager.default.fileExists(atPath: try #require(f.child.workspace).path))
         try await f.clean()
     }
@@ -54,7 +54,7 @@ struct PluginRunRoutesTests {
     func `should accept a background run when no arguments are supplied`(_ body: String) async throws {
         #expect(try Server.parsePluginRunArgs(body: Data(body.utf8)) == nil)
         let f = try PluginRunsTests.Fixture()
-        let response = try await Self.respond(try Self.server(f), path: "/plugins/build/commands/fetch/runs",
+        let response = try await Self.respond(try Self.server(f), path: "/team/plugins/build/commands/fetch/runs",
             method: .post, body: body)
         #expect(response.status == .accepted)
         try await f.clean()
@@ -67,7 +67,7 @@ struct PluginRunRoutesTests {
     func `should refuse a background run when its body is not an arguments envelope`(_ body: String) async throws {
         #expect(throws: (any Error).self) { try Server.parsePluginRunArgs(body: Data(body.utf8)) }
         let f = try PluginRunsTests.Fixture()
-        let response = try await Self.respond(try Self.server(f), path: "/plugins/build/commands/fetch/runs",
+        let response = try await Self.respond(try Self.server(f), path: "/team/plugins/build/commands/fetch/runs",
             method: .post, body: body)
         #expect(response.status == .badRequest)
         #expect(!f.child.launched)
@@ -78,7 +78,7 @@ struct PluginRunRoutesTests {
         let body = "{\"args\":{\"value\":\"" + String(repeating: "x", count: 65536) + "\"}}"
         #expect(throws: (any Error).self) { try Server.parsePluginRunArgs(body: Data(body.utf8)) }
         let f = try PluginRunsTests.Fixture()
-        #expect(try await Self.respond(try Self.server(f), path: "/plugins/build/commands/fetch/runs",
+        #expect(try await Self.respond(try Self.server(f), path: "/team/plugins/build/commands/fetch/runs",
             method: .post, body: body).status == .badRequest)
         #expect(!f.child.launched)
         try await f.clean()
@@ -105,9 +105,9 @@ struct PluginRunRoutesTests {
     @Test func `should refuse a background run when its command or simulator is unknown`() async throws {
         let f = try PluginRunsTests.Fixture()
         let server = try Self.server(f)
-        #expect(try await Self.respond(server, path: "/plugins/build/commands/missing/runs",
+        #expect(try await Self.respond(server, path: "/team/plugins/build/commands/missing/runs",
             method: .post).status == .notFound)
-        #expect(try await Self.respond(server, path: "/plugins/build/commands/fetch/runs?udid=missing",
+        #expect(try await Self.respond(server, path: "/team/plugins/build/commands/fetch/runs?udid=missing",
             method: .post).status == .notFound)
         #expect(!f.child.launched)
         try await f.clean()
@@ -116,7 +116,7 @@ struct PluginRunRoutesTests {
     @Test func `should accept an android emulator as a background run target`() async throws {
         let f = try PluginRunsTests.Fixture()
         let response = try await Self.respond(try Self.server(f),
-            path: "/plugins/build/commands/fetch/runs?udid=Pixel_API35", method: .post)
+            path: "/team/plugins/build/commands/fetch/runs?udid=Pixel_API35", method: .post)
         #expect(response.status == .accepted)
         try await f.clean()
     }
@@ -124,7 +124,7 @@ struct PluginRunRoutesTests {
     @Test func `should name an unknown run target as a device`() async throws {
         let f = try PluginRunsTests.Fixture()
         let response = try await Self.respond(try Self.server(f),
-            path: "/plugins/build/commands/fetch/runs?udid=missing", method: .post)
+            path: "/team/plugins/build/commands/fetch/runs?udid=missing", method: .post)
         #expect(response.status == .notFound)
         let body = Body()
         try await response.body.write(body)
@@ -137,7 +137,7 @@ struct PluginRunRoutesTests {
     @Test func `should refuse an app capable background run on a device without apps`() async throws {
         let f = try PluginRunsTests.Fixture(capabilities: [.apps])
         let response = try await Self.respond(try Self.server(f),
-            path: "/plugins/build/commands/fetch/runs?udid=Pixel_API35", method: .post)
+            path: "/team/plugins/build/commands/fetch/runs?udid=Pixel_API35", method: .post)
         #expect(response.status == .badRequest)
         let body = Body()
         try await response.body.write(body)
@@ -149,7 +149,7 @@ struct PluginRunRoutesTests {
 
     @Test func `should refuse a background run when its command is synchronous`() async throws {
         let f = try PluginRunsTests.Fixture(background: false)
-        #expect(try await Self.respond(try Self.server(f), path: "/plugins/build/commands/fetch/runs",
+        #expect(try await Self.respond(try Self.server(f), path: "/team/plugins/build/commands/fetch/runs",
             method: .post).status == .badRequest)
         #expect(!f.child.launched)
         try await f.clean()
@@ -159,7 +159,7 @@ struct PluginRunRoutesTests {
         let f = try PluginRunsTests.Fixture()
         #expect(await Server.runPlugin(qualified: "build:fetch", context: PluginRoutesTests.context,
             plugins: f.plugins, subprocess: { f.child.subprocess }) == .background)
-        #expect(try await Self.respond(try Self.server(f), path: "/plugins/build/commands/fetch",
+        #expect(try await Self.respond(try Self.server(f), path: "/team/plugins/build/commands/fetch",
             method: .post).status == .badRequest)
         #expect(!f.child.launched)
         try await f.clean()
@@ -167,7 +167,7 @@ struct PluginRunRoutesTests {
 
     @Test func `should refuse an app capable background run when no simulator is supplied`() async throws {
         let f = try PluginRunsTests.Fixture(capabilities: [.apps])
-        #expect(try await Self.respond(try Self.server(f), path: "/plugins/build/commands/fetch/runs",
+        #expect(try await Self.respond(try Self.server(f), path: "/team/plugins/build/commands/fetch/runs",
             method: .post).status == .badRequest)
         #expect(!f.child.launched)
         try await f.clean()
@@ -176,13 +176,13 @@ struct PluginRunRoutesTests {
     @Test func `should reserve a simulator until cancellation has cleaned the background run`() async throws {
         let f = try PluginRunsTests.Fixture(immediate: false)
         let server = try Self.server(f)
-        let path = "/plugins/build/commands/fetch/runs?udid=sim-1"
+        let path = "/team/plugins/build/commands/fetch/runs?udid=sim-1"
         let started = try await Self.respond(server, path: path, method: .post)
         let location = try #require(started.headers[.location])
-        let id = String(location.dropFirst("/runs/".count).dropLast(5))
+        let id = String(location.dropFirst("/team/runs/".count).dropLast(5))
         try await PluginRunsTests.eventually { f.child.launched }
         #expect(try await Self.respond(server, path: path, method: .post).status == .conflict)
-        let cancelled = try await Self.respond(server, path: "/runs/\(id)/cancel", method: .post)
+        let cancelled = try await Self.respond(server, path: "/team/runs/\(id)/cancel", method: .post)
         #expect(cancelled.status == .accepted)
         #expect(cancelled.headers[.cacheControl] == "no-store")
         #expect(try await Self.runJSON(cancelled).isFinished == false)
@@ -190,7 +190,7 @@ struct PluginRunRoutesTests {
         f.child.finish(status: 15)
         #expect(try await PluginRunsTests.finished(f, run).state == .cancelled)
         #expect(try await Self.respond(server, path: location).status == .ok)
-        #expect(try await Self.respond(server, path: "/runs/\(id)/cancel", method: .post).status == .ok)
+        #expect(try await Self.respond(server, path: "/team/runs/\(id)/cancel", method: .post).status == .ok)
         try await f.clean()
     }
 
@@ -198,10 +198,10 @@ struct PluginRunRoutesTests {
     func `should retain a failed run after cleanup when startup or the result fails`(_ spawnFailure: Bool) async throws {
         let f = try PluginRunsTests.Fixture(answer: "malformed", spawnFailure: spawnFailure)
         let server = try Self.server(f)
-        let response = try await Self.respond(server, path: "/plugins/build/commands/fetch/runs", method: .post)
+        let response = try await Self.respond(server, path: "/team/plugins/build/commands/fetch/runs", method: .post)
         #expect(response.status == .accepted)
         let location = try #require(response.headers[.location])
-        let id = String(location.dropFirst("/runs/".count).dropLast(5))
+        let id = String(location.dropFirst("/team/runs/".count).dropLast(5))
         let run = try #require(await f.runs.get(id))
         #expect(try await PluginRunsTests.finished(f, run).state == .failed)
         #expect(try await Self.respond(server, path: location).status == .ok)
@@ -212,7 +212,7 @@ struct PluginRunRoutesTests {
 
     @Test func `should refuse a background run when retained capacity is exhausted`() async throws {
         let f = try PluginRunsTests.Fixture(capacity: 0)
-        #expect(try await Self.respond(try Self.server(f), path: "/plugins/build/commands/fetch/runs",
+        #expect(try await Self.respond(try Self.server(f), path: "/team/plugins/build/commands/fetch/runs",
             method: .post).status == .conflict)
         try await f.clean()
     }
@@ -224,7 +224,7 @@ struct PluginRunRoutesTests {
         let installation = PluginRunsTests.Installation()
         let server = try Self.server(f, apps: installation)
         let response = try await Self.respond(server,
-            path: "/plugins/build/commands/fetch/runs?udid=sim-1", method: .post)
+            path: "/team/plugins/build/commands/fetch/runs?udid=sim-1", method: .post)
         #expect(response.status == .accepted)
         let run = try await Self.runJSON(response)
         try await PluginRunsTests.eventually { f.child.launched }
@@ -233,7 +233,7 @@ struct PluginRunRoutesTests {
             withIntermediateDirectories: true)
         f.child.finish()
         try await PluginRunsTests.eventually { await installation.started }
-        let cancelled = try await Self.respond(server, path: "/runs/\(run.id)/cancel", method: .post)
+        let cancelled = try await Self.respond(server, path: "/team/runs/\(run.id)/cancel", method: .post)
         #expect(cancelled.status == .conflict)
         #expect(await f.runs.get(run.id)?.isFinished == false)
         #expect(FileManager.default.fileExists(atPath: workspace.path))
@@ -249,16 +249,16 @@ struct PluginRunRoutesTests {
         let runs = PluginRuns(root: blocked)
         let simulators = MockSimulators()
         let server = Server(simulators: simulators, chromes: MockChromes(), plugins: f.plugins,
-            grants: f.grants, pluginRuns: runs, allDevices: routeDevices())
-        #expect(try await Self.respond(server, path: "/plugins/build/commands/fetch/runs",
+            rootPath: try RootPath("/team"), grants: f.grants, pluginRuns: runs, allDevices: routeDevices())
+        #expect(try await Self.respond(server, path: "/team/plugins/build/commands/fetch/runs",
             method: .post).status == .internalServerError)
         #expect(!f.child.launched)
         await runs.shutdown()
         try await f.clean()
     }
 
-    @Test(arguments: [("/plugins/build/commands/fetch/runs", HTTPRequest.Method.post),
-        ("/runs/missing.json", .get), ("/runs/missing/cancel", .post)])
+    @Test(arguments: [("/team/plugins/build/commands/fetch/runs", HTTPRequest.Method.post),
+        ("/team/runs/missing.json", .get), ("/team/runs/missing/cancel", .post)])
     func `should protect background runs when the caller is an untrusted browser or a plugin grant`(
         _ path: String, _ method: HTTPRequest.Method
     ) async throws {
@@ -273,8 +273,8 @@ struct PluginRunRoutesTests {
         try await f.clean()
     }
 
-    @Test(arguments: [("/runs/missing.json", HTTPRequest.Method.get),
-        ("/runs/missing/cancel", .post)])
+    @Test(arguments: [("/team/runs/missing.json", HTTPRequest.Method.get),
+        ("/team/runs/missing/cancel", .post), ("/runs/missing.json", .get)])
     func `should report no background run when its identity or mount is unknown`(
         _ path: String, _ method: HTTPRequest.Method
     ) async throws {
@@ -286,7 +286,7 @@ struct PluginRunRoutesTests {
     @Test func `should refuse a background run when the plugin does not support the device platform`() async throws {
         let f = try PluginRunsTests.Fixture(platforms: [.android])
         let response = try await Self.respond(try Self.server(f),
-            path: "/plugins/build/commands/fetch/runs?udid=sim-1", method: .post)
+            path: "/team/plugins/build/commands/fetch/runs?udid=sim-1", method: .post)
         #expect(response.status == .badRequest)
         let body = Body()
         try await response.body.write(body)
@@ -299,7 +299,7 @@ struct PluginRunRoutesTests {
     @Test func `should start a background run with its platform when the plugin supports the device`() async throws {
         let f = try PluginRunsTests.Fixture(platforms: [.android])
         let response = try await Self.respond(try Self.server(f),
-            path: "/plugins/build/commands/fetch/runs?udid=Pixel_API35", method: .post)
+            path: "/team/plugins/build/commands/fetch/runs?udid=Pixel_API35", method: .post)
         #expect(response.status == .accepted)
         try await PluginRunsTests.eventually { f.child.launched }
         #expect(f.child.environment["BAGUETTE_PLATFORM"] == "android")
@@ -310,7 +310,7 @@ struct PluginRunRoutesTests {
     @Test func `should refuse a synchronous command when the plugin does not support the device platform`() async throws {
         let f = try PluginRunsTests.Fixture(background: false, platforms: [.android])
         let response = try await Self.respond(try Self.server(f),
-            path: "/plugins/build/commands/fetch?udid=sim-1", method: .post)
+            path: "/team/plugins/build/commands/fetch?udid=sim-1", method: .post)
         #expect(response.status == .badRequest)
         let body = Body()
         try await response.body.write(body)
@@ -330,8 +330,8 @@ struct PluginRunRoutesTests {
         try await f.clean()
     }
 
-    @Test(arguments: [("/plugins.json?udid=sim-1", 0), ("/plugins.json?udid=Pixel_API35", 1),
-        ("/plugins.json", 1), ("/plugins.json?udid=missing", 1)])
+    @Test(arguments: [("/team/plugins.json?udid=sim-1", 0), ("/team/plugins.json?udid=Pixel_API35", 1),
+        ("/team/plugins.json", 1), ("/team/plugins.json?udid=missing", 1)])
     func `should list only plugins supporting the requested device platform`(_ path: String, _ count: Int) async throws {
         let f = try PluginRunsTests.Fixture(platforms: [.android])
         let response = try await Self.respond(try Self.server(f), path: path)
@@ -349,7 +349,7 @@ struct PluginRunRoutesTests {
         let simulator = device("sim-1", platform: .iOS, reality: .simulated) { $0.register(.apps) { installation } }
         let android = device("Pixel_API35", platform: .android, reality: .emulated)
         return Server(simulators: MockSimulators(), chromes: MockChromes(), plugins: f.plugins,
-            grants: f.grants, pluginRuns: f.runs, allDevices: CombinedDevices([simulator, android]))
+            rootPath: try RootPath("/team"), grants: f.grants, pluginRuns: f.runs, allDevices: CombinedDevices([simulator, android]))
     }
 
     private static func device(_ id: DeviceID, platform: DeviceKind.Platform, reality: DeviceKind.Reality,

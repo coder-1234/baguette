@@ -28,6 +28,7 @@
 import { PluginRowAction } from './plugin-row-action.js';
 import { PluginPrompt } from './plugin-prompt.js';
 import { PluginControl } from './plugin-control.js';
+import { appURL } from '../../../device/target.js';
 
 // Status replies that will not change on retry: stop polling and say why.
 const STOPPED_RUN_STATUS = {
@@ -170,7 +171,7 @@ class PluginPanels {
     let payload;
     try {
       const url = '/plugins.json' + (this.udid ? '?udid=' + encodeURIComponent(this.udid) : '');
-      const res = await fetch(url, { cache: 'no-cache' });
+      const res = await fetch(appURL(url), { cache: 'no-cache' });
       if (!res.ok) throw new Error('plugins.json: ' + res.status);
       payload = await res.json();
     } catch (_) {
@@ -654,8 +655,8 @@ class PluginPanels {
     this.backgroundRuns.set(source, run);
     this.renderBackground(pluginName, panel);
     try {
-      const res = await fetch('/plugins/' + encodeURIComponent(id) + '/commands/'
-        + encodeURIComponent(cmd) + '/runs?udid=' + encodeURIComponent(this.udid), {
+      const res = await fetch(appURL('/plugins/' + encodeURIComponent(id) + '/commands/'
+        + encodeURIComponent(cmd) + '/runs?udid=' + encodeURIComponent(this.udid)), {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ args }), cache: 'no-store',
       });
@@ -706,7 +707,7 @@ class PluginPanels {
     if (!run?.id || this.runFinished(run)) return;
     const generation = this.panelGeneration;
     try {
-      const res = await fetch('/runs/' + encodeURIComponent(run.id) + '.json', {
+      const res = await fetch(appURL('/runs/' + encodeURIComponent(run.id) + '.json'), {
         method: 'GET', cache: 'no-store',
       });
       if (STOPPED_RUN_STATUS[res.status]) {
@@ -777,7 +778,7 @@ class PluginPanels {
         init.headers = { 'content-type': 'application/json' };
         init.body = JSON.stringify({ args });
       }
-      const res = await fetch(url, init);
+      const res = await fetch(appURL(url), init);
       payload = await res.json();
     } catch (error) {
       this.renderShell(pluginName, panel, this.statusHTML('Could not reach the server: ' + error));
@@ -1249,7 +1250,7 @@ class PluginPanels {
   async paintShelf(shelf) {
     let data;
     try {
-      const res = await fetch('/bakeries.json', { cache: 'no-cache' });
+      const res = await fetch(appURL('/bakeries.json'), { cache: 'no-cache' });
       data = await res.json();
       if (!res.ok) throw new Error(data.error || 'could not read your bakeries');
     } catch (error) {
@@ -1309,7 +1310,7 @@ class PluginPanels {
     button.disabled = true;
     button.textContent = 'Installing…';
     try {
-      const res = await fetch('/bakeries/install', {
+      const res = await fetch(appURL('/bakeries/install'), {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ bakery, plugin }),
       });
@@ -1338,7 +1339,7 @@ class PluginPanels {
     result.innerHTML = '<div class="plugin-status">Fetching… this clones the repo, so a cold one takes a minute.</div>';
     let data;
     try {
-      const res = await fetch('/bakeries/preview', {
+      const res = await fetch(appURL('/bakeries/preview'), {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ ref }),
       });

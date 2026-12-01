@@ -10,6 +10,7 @@
 // Swift side owns all domain logic (`simctl status_bar` argv, range
 // clamping). The live device stream shows the result — no client-side
 // preview. See `docs/features/status-bar/README.md`.
+import { appURL } from '../../../device/target.js';
 
 // Signal-bars SVG, `n` of `max` filled. Shared by the segmented
 // pickers; mirrors the toolbar glyph so the card reads as a set.
@@ -83,7 +84,7 @@ class StatusBarPanel {
   // overridden fields come back; anything absent keeps its default.
   async _hydrate() {
     try {
-      const res = await fetch(`/devices/${encodeURIComponent(this.udid)}/status-bar`);
+      const res = await fetch(appURL(`/devices/${encodeURIComponent(this.udid)}/status-bar`));
       if (!res.ok) return;
       const data = await res.json();
       Object.keys(data).forEach((k) => {
@@ -256,7 +257,7 @@ class StatusBarPanel {
     this._dirty = new Set();
     if (!Object.keys(body).length) return;
 
-    fetch(`/devices/${encodeURIComponent(this.udid)}/status-bar`, {
+    fetch(appURL(`/devices/${encodeURIComponent(this.udid)}/status-bar`), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -265,7 +266,7 @@ class StatusBarPanel {
 
   clear() {
     if (this.udid) {
-      fetch(`/devices/${encodeURIComponent(this.udid)}/status-bar`, { method: 'DELETE' })
+      fetch(appURL(`/devices/${encodeURIComponent(this.udid)}/status-bar`), { method: 'DELETE' })
         .catch((e) => console.warn('[status-bar] clear failed', e));
     }
     // Reset the controls to defaults so the card matches the now-live

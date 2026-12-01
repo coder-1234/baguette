@@ -22,6 +22,7 @@ import { Baguette } from '../baguette/baguette.js';
 import { LogPanel } from '../panels/logs/logs-panel.js';
 import { CameraPanel } from '../panels/camera/camera-panel.js';
 import { AXInspector } from './internal/accessibility-inspector.js';
+import { BaguetteTarget, appURL } from '../device/target.js';
 
 /** The list page's inline stream view; `reloadList` repaints the devices list. */
 export function devicesStream({ reloadList }) {
@@ -129,7 +130,7 @@ export function devicesStream({ reloadList }) {
       // route happily answers with sim.html. The parser then can't
       // find `#simPluginView` and downstream `getElementById` calls
       // (`simStreamTitle`, etc.) start returning null.
-      _templatePromise = fetch('/sim-stream.html')
+      _templatePromise = fetch(appURL('/sim-stream.html'))
         .then((r) => r.text())
         .then((html) => {
           const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -187,7 +188,7 @@ export function devicesStream({ reloadList }) {
     // to the StreamSession's WebSocket. Pre-open gestures (rare —
     // the user can't interact until the page renders) get dropped.
     sim = await Baguette.use({
-      host: location.origin,
+      host: BaguetteTarget.origin,
       udid,
       send: (payload) => { if (session) session.send(payload); },
       log,
@@ -694,7 +695,7 @@ export function devicesStream({ reloadList }) {
   // returns to the list, share-link works, no inline-view flash).
   window.simAffordanceHandlers = window.simAffordanceHandlers || {};
   window.simAffordanceHandlers['stream'] = (id) => {
-    location.href = '/devices/' + encodeURIComponent(id);
+    location.href = appURL('/devices/' + encodeURIComponent(id));
   };
 
   // --- Hash trigger ---
@@ -711,7 +712,7 @@ export function devicesStream({ reloadList }) {
     history.replaceState(null, '', location.pathname + location.search);
     let name = 'Simulator';
     try {
-      const r = await fetch('/simulators.json', { cache: 'no-store' });
+      const r = await fetch(appURL('/simulators.json'), { cache: 'no-store' });
       if (r.ok) {
         const json = await r.json();
         const all = (json.running || []).concat(json.available || []);

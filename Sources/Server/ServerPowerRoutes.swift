@@ -16,7 +16,7 @@ extension Server {
     /// `POST …/erase`      turn it off and wipe what users left on it,
     ///                     and the camera source staged for it here
     func registerPowerRoutes(
-        on router: Router<BasicWebSocketRequestContext>,
+        on router: some RouterMethods<BasicWebSocketRequestContext>,
         rejectUntrustedBrowser: @escaping @Sendable (Request) -> Response?
     ) {
         let devices = allDevices

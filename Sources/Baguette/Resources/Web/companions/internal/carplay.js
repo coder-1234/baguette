@@ -8,6 +8,7 @@
 //
 // Wire:
 //   POST /devices/<udid>/carplay-display  → attach a car, answer the rail's probe
+import { appURL } from '../../device/target.js';
 
 /**
  * The CarPlay slot, for the device's car: `tvout` (a simulator's TVOut
@@ -69,7 +70,7 @@ export function carPlayAttachControls({ udid, instructions, onAttached }) {
     let failure = null;
     try {
       const res = await fetch(
-        '/devices/' + encodeURIComponent(udid) + '/carplay-display',
+        appURL('/devices/' + encodeURIComponent(udid) + '/carplay-display'),
         { method: 'POST' }
       );
       payload = await res.json();
@@ -137,7 +138,7 @@ export function carPlayReceiverControls({ udid, onBeforeSwitch = () => {}, onAtt
       : 'Connect through Apple’s CarPlay Simulator.';
   }
   async function request(url, options) {
-    const response = await fetch(url, options);
+    const response = await fetch(appURL(url), options);
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error || ('HTTP ' + response.status));
     return payload;

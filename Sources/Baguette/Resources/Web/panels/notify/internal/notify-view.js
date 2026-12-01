@@ -11,6 +11,7 @@
 // which the card repeats word for word. The last app and payload are kept
 // in localStorage so a repeated manual check is one click. See
 // `docs/features/notifications/README.md`.
+import { appURL } from '../../../device/target.js';
 
 const STORE = 'baguette.notify';
 const EXAMPLE = JSON.stringify({
@@ -88,7 +89,7 @@ class NotifyPanel {
       + (app ? `?bundleId=${encodeURIComponent(app)}` : '');
     this._show('Sending…', '');
     try {
-      const res = await fetch(url, {
+      const res = await fetch(appURL(url), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: this.state.payload,

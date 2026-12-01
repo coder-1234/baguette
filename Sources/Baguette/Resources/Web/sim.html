@@ -12,10 +12,21 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Simulators — ASC Pro</title>
+<script>
+// Resolve relative assets beneath the app mount on list and device routes:
+// `/proxy/<lease>/devices/<udid>` keeps `/proxy/<lease>/` (device/target.js).
+(function () {
+  const pathname = location.pathname;
+  const route = pathname.match(/^(.*)(\/(?:simulators|devices)(?:\/[^/]+)?\/*|\/farm(?:\/farm\.html)?\/*|\/mac\/share\/*|\/(?:baguette-demo|sim)\.html)$/);
+  const base = document.createElement('base');
+  base.href = new URL(route ? route[1] + '/' : './', location.href).href;
+  document.head.appendChild(base);
+})();
+</script>
 <!-- Vendored Leaflet stylesheet for the location map picker. The
      library + CSS are served locally; only OSM tiles are fetched at
      runtime. -->
-<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 
 <style>
   /* Minimal tokens so the injected devices-list / devices-stream markup renders
@@ -39,11 +50,11 @@
 </head>
 <body>
 <!-- One module: page/page.js imports the device page or the devices list,
-     and they import everything they use. Absolute path, so it resolves the
-     same at /devices and at /devices/<id>. -->
+     and they import everything they use. Relative to the head's <base>, so it
+     resolves the same at /devices and /devices/<id>, beneath any mount. -->
 <!-- Leaflet (vendored) stays a classic script: the location panel reads
      `window.L`. -->
-<script src="/vendor/leaflet/leaflet.js"></script>
-<script type="module" src="/page/page.js"></script>
+<script src="vendor/leaflet/leaflet.js"></script>
+<script type="module" src="page/page.js"></script>
 </body>
 </html>
