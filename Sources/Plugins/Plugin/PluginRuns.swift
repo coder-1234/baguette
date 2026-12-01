@@ -16,8 +16,8 @@ actor PluginRuns {
             switch self {
             case .unknownCommand: "no installed plugin contributes this command"
             case .notBackground: "command is not background enabled"
-            case .appsUnavailable: "app installation requires a target simulator and its apps"
-            case .simulatorBusy: "simulator already has an active background run"
+            case .appsUnavailable: "app installation requires a target device and its apps"
+            case .simulatorBusy: "device already has an active background run"
             case .concurrencyLimit: "two background runs are already active"
             case .capacity: "background run status retention is full"
             case .installing: "app installation is in progress and cannot be cancelled"
