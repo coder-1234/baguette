@@ -180,7 +180,8 @@ struct IndigoHIDGestureTests {
         let moves = (1...15).flatMap { i -> [Step] in
             [.wait(8_000), touch(0, Double(i) / 15 * 0.125, .move)]
         }
-        #expect(log.steps == warmUp + [touch(0, 0, .down)] + moves + [.wait(8_000), touch(0, 0.125, .up)])
+        let expected = warmUp + [touch(0, 0, .down)] + moves + [.wait(8_000), touch(0, 0.125, .up)]
+        #expect(log.steps == expected)
     }
 
     @Test func `should drag a long swipe in moves no more than ten points apart`() {

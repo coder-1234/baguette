@@ -57,7 +57,8 @@ private func picture(_ nal: Data) -> Data { Data([0, 0, 0, UInt8(nal.count)]) + 
 private func signedNACK(for sequence: UInt16) -> Data {
     let keys = SRTPSessionKeys(SRTPKeys.fromDTLS(export: export)!.remote, labels: .rtcp)
     let sender: UInt32 = 0x1234_5678
-    let header: [UInt8] = [0x81, 205, 0, 3] + (0..<4).map { UInt8(sender >> (24 - 8 * $0) & 0xFF) }
+    let ssrc: [UInt8] = (0..<4).map { (i: UInt32) -> UInt8 in UInt8(sender >> (24 - 8 * i) & 0xFF) }
+    let header: [UInt8] = [0x81, 205, 0, 3] + ssrc
     let body: [UInt8] = [0xCA, 0xFE, 0xBA, 0xBE, UInt8(sequence >> 8), UInt8(sequence & 0xFF), 0, 0]
     let sealed = AESCounter.apply(key: keys.cipherKey, iv: keys.iv(ssrc: sender, index: 1), to: body)
     let trailer: [UInt8] = [0x80, 0, 0, 1]

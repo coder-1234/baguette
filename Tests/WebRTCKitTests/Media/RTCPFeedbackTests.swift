@@ -35,8 +35,9 @@ struct RTCPFeedbackTests {
     @Test func `should read the bitrate the browser estimates it can receive`() {
         // REMB: "REMB", one SSRC, exponent 4 and mantissa 156250: 2.5 Mbps.
         let mantissa = 156_250
-        let remb = rtcp(format: 15, type: 206, sender + [0, 0, 0, 0] + Array("REMB".utf8)
-            + [1, UInt8(4 << 2 | mantissa >> 16), UInt8(mantissa >> 8 & 0xFF), UInt8(mantissa & 0xFF)] + media)
+        let tail: [UInt8] = [1, UInt8(4 << 2 | mantissa >> 16), UInt8(mantissa >> 8 & 0xFF), UInt8(mantissa & 0xFF)]
+        let head: [UInt8] = sender + [0, 0, 0, 0] + Array("REMB".utf8)
+        let remb = rtcp(format: 15, type: 206, head + tail + media)
 
         #expect(RTCPFeedback.parse(Data(remb)) == [.bandwidthEstimate(bitsPerSecond: 2_500_000)])
     }

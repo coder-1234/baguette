@@ -58,7 +58,8 @@ struct GRPCCallTests {
         _ = replies.push(Data([0, 0, 6, 0, 0, 0, 0, 0, 1]) + message)
 
         let six = Data([0, 0, 0, 6])
-        #expect(replies.takeAnswers() == Data([0, 0, 4, 8, 0, 0, 0, 0, 0]) + six + Data([0, 0, 4, 8, 0, 0, 0, 0, 1]) + six)
+        let expected: Data = Data([0, 0, 4, 8, 0, 0, 0, 0, 0]) + six + Data([0, 0, 4, 8, 0, 0, 0, 0, 1]) + six
+        #expect(replies.takeAnswers() == expected)
         #expect(replies.takeAnswers().isEmpty)
     }
 
