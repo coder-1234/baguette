@@ -21,6 +21,7 @@
 //   POST /devices/<udid>/boot                    → boot a paired watch
 import { CompanionScreens } from './companion-screens.js';
 import { carPlayAttachControls, carPlayReceiverControls } from './carplay.js';
+import { appURL } from '../../device/target.js';
 
 const STORAGE_KEY = 'baguette.companionScreens';
 
@@ -126,7 +127,7 @@ class ScreensRail {
   async probe() {
     try {
       const res = await fetch(
-        '/devices/' + encodeURIComponent(this.udid) + '/companion-screens.json',
+        appURL('/devices/' + encodeURIComponent(this.udid) + '/companion-screens.json'),
         { cache: 'no-store' }
       );
       if (!res.ok) return null;
@@ -382,7 +383,7 @@ class ScreensRail {
       button.disabled = true;
       button.textContent = 'Booting…';
       try {
-        await fetch('/devices/' + encodeURIComponent(entry.udid) + '/boot',
+        await fetch(appURL('/devices/' + encodeURIComponent(entry.udid) + '/boot'),
           { method: 'POST' });
       } catch (_) { /* the poll below is the real answer */ }
       this.pollForBoot(entry.udid, note, button);
@@ -399,7 +400,7 @@ class ScreensRail {
       this.bootPollTimer = null;
       let booted = false;
       try {
-        const res = await fetch('/simulators.json', { cache: 'no-store' });
+        const res = await fetch(appURL('/simulators.json'), { cache: 'no-store' });
         const json = await res.json();
         const all = (json.running || []).concat(json.available || []);
         const hit = all.find((d) => (d.id || d.udid) === udid);

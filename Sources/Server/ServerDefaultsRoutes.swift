@@ -36,7 +36,7 @@ extension Server {
     ]
 
     func registerDefaultsRoutes(
-        on router: Router<BasicWebSocketRequestContext>,
+        on router: some RouterMethods<BasicWebSocketRequestContext>,
         rejectUntrustedBrowser: @escaping @Sendable (Request) -> Response?
     ) {
         let devices = allDevices

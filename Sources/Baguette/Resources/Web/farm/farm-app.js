@@ -25,6 +25,8 @@ import { FarmTile } from './farm-tile.js';
 import { FarmFocus } from './farm-focus.js';
 import { FarmFocusWidth } from './farm-focus-width.js';
 import { FarmViews } from './farm-views.js';
+import { BaguetteTarget, appURL } from '../device/target.js';
+import { Baguette } from '../baguette/baguette.js';
 const VIEW_HOST_ID = 'farm-view-host';
 
 function FarmApp() {
@@ -58,7 +60,7 @@ FarmApp.prototype.boot = async function () {
 // ---- device discovery ---------------------------------------------
 FarmApp.prototype.refreshDevices = async function () {
   try {
-    const res = await fetch('/simulators.json');
+    const res = await fetch(appURL('/simulators.json'));
     const json = await res.json();
     const all = [...(json.running || []), ...(json.available || [])];
     this.devices = all.map(d => normalizeDevice(d));
@@ -233,9 +235,9 @@ FarmApp.prototype.loadDefinitions = async function () {
     d.uiState !== 'off' && !this.definitions.has(d.udid));
   await Promise.allSettled(need.map(async d => {
     try {
-      const res = await fetch(`/devices/${encodeURIComponent(d.udid)}/definition.json`);
+      const res = await fetch(appURL(`/devices/${encodeURIComponent(d.udid)}/definition.json`));
       if (!res.ok) { this.definitions.set(d.udid, null); return; }
-      const def = await res.json();
+      const def = Baguette.normalizeDefinition(await res.json(), BaguetteTarget.origin);
       this.definitions.set(d.udid, def);
     } catch {
       this.definitions.set(d.udid, null);
@@ -259,7 +261,7 @@ FarmApp.prototype.select = function (udid) {
   this.focus = this.focus || new FarmFocus(byId('farm-focus'));
   this.focus.show(device, tile, {
     onClose: () => this.clearFocus(),
-    onOpenTab: (d) => window.open(`/devices/${encodeURIComponent(d.udid)}`, '_blank'),
+    onOpenTab: (d) => window.open(appURL(`/devices/${encodeURIComponent(d.udid)}`), '_blank'),
     onLifecycle: (d, action) => this.runAction(d.udid, action),
     onButton: (name) => tile?.button(name),
     // Hand the recorder a snapshot of the focused tile's existing
@@ -344,7 +346,7 @@ FarmApp.prototype.onTileTelemetry = function (udid, t) {
 FarmApp.prototype.runAction = async function (udid, action) {
   if (action === 'snapshot')  { this.tiles.get(udid)?.snapshot(); return; }
   if (action === 'reset')     { this.tiles.get(udid)?.forceIdr(); return; }
-  if (action === 'open')      { window.open(`/devices/${encodeURIComponent(udid)}`, '_blank'); return; }
+  if (action === 'open')      { window.open(appURL(`/devices/${encodeURIComponent(udid)}`), '_blank'); return; }
   if (action === 'force-idr') { this.tiles.get(udid)?.forceIdr(); return; }
   if (action === 'boot')      { await this.lifecycle(udid, 'boot');     return; }
   if (action === 'shutdown')  { await this.lifecycle(udid, 'shutdown'); return; }
@@ -357,7 +359,7 @@ FarmApp.prototype.runAction = async function (udid, action) {
 
 FarmApp.prototype.lifecycle = async function (udid, verb) {
   try {
-    await fetch(`/devices/${encodeURIComponent(udid)}/${verb}`, { method: 'POST' });
+    await fetch(appURL(`/devices/${encodeURIComponent(udid)}/${verb}`), { method: 'POST' });
     await this.refreshDevices();
     this.startVisibleTiles();
     this.renderAll();
@@ -372,7 +374,7 @@ FarmApp.prototype.runBulk = async function (kind) {
   if (kind === 'reset')    { visible.forEach(d => this.tiles.get(d.udid)?.forceIdr()); return; }
   if (kind === 'boot' || kind === 'shutdown') {
     await Promise.allSettled(visible.map(d =>
-      fetch(`/devices/${encodeURIComponent(d.udid)}/${kind}`, { method: 'POST' })));
+      fetch(appURL(`/devices/${encodeURIComponent(d.udid)}/${kind}`), { method: 'POST' })));
     await this.refreshDevices();
     this.startVisibleTiles();
     this.renderAll();

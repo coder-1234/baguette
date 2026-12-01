@@ -14,7 +14,7 @@ extension Server {
     ///                     surface if Device Hub took it
     /// `POST …/shutdown`   turn it off
     func registerPowerRoutes(
-        on router: Router<BasicWebSocketRequestContext>,
+        on router: some RouterMethods<BasicWebSocketRequestContext>,
         rejectUntrustedBrowser: @escaping @Sendable (Request) -> Response?
     ) {
         let devices = allDevices

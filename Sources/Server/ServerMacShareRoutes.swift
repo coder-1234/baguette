@@ -12,7 +12,7 @@ import NIOCore
 /// See docs/features/mac-screen/README.md#share-to-your-device.
 extension Server {
     func registerMacShareRoutes(
-        on router: Router<BasicWebSocketRequestContext>,
+        on router: some RouterMethods<BasicWebSocketRequestContext>,
         rejectUntrustedBrowser: @escaping @Sendable (Request) -> Response?
     ) {
         guard let shares = screenShares else { return }

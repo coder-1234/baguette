@@ -14,6 +14,7 @@
 //
 // See `docs/features/network/README.md`.
 import { NetworkConditionForm } from './network-condition-form.js';
+import { appURL } from '../../../device/target.js';
 
 const PROFILE_LABELS = {
   wifi: 'Wi-Fi', dsl: 'DSL', lte: 'LTE', '3g': '3G', edge: 'Edge',
@@ -73,7 +74,7 @@ class NetworkPanel {
   // showing the truth rather than whatever was last typed into it.
   async _hydrate() {
     try {
-      const res = await fetch(`/devices/${encodeURIComponent(this.udid)}/network`);
+      const res = await fetch(appURL(`/devices/${encodeURIComponent(this.udid)}/network`));
       if (!res.ok) return;
       this._absorb(await res.json());
     } catch (e) { /* keep what we have */ }
@@ -256,7 +257,7 @@ class NetworkPanel {
     // Nothing selected is a clear, not a POST the route would refuse.
     if (!body) return this._clear();
     try {
-      const res = await fetch(`/devices/${encodeURIComponent(this.udid)}/network`, {
+      const res = await fetch(appURL(`/devices/${encodeURIComponent(this.udid)}/network`), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -284,7 +285,7 @@ class NetworkPanel {
   async _clear() {
     if (!this.udid) return;
     try {
-      const res = await fetch(`/devices/${encodeURIComponent(this.udid)}/network`,
+      const res = await fetch(appURL(`/devices/${encodeURIComponent(this.udid)}/network`),
                               { method: 'DELETE' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
     } catch (e) {

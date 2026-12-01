@@ -14,6 +14,7 @@ For releases prior to this changelog, see the
 
 - `baguette fingers` and a `fingers` gesture: one to five fingers at once, so a simulator, foldable or iPhone can take an app's three-finger swipe or four-finger spread; a device without a hand refuses it by name. → [docs](docs/features/touches/README.md#several-fingers)
 - `POST /devices/<udid>/apps` (and `/files`, and drag-and-drop) installs an `.apk` on an Android emulator with `adb install -r`; adb's `INSTALL_FAILED_…` line comes back in `error`, and an `.apk` on iOS or an `.ipa` on Android is refused by name (`422`). → [docs](docs/features/file-upload/README.md)
+- `serve --rootpath /subpath` mounts every route beneath a path, and the web UI keeps its requests, sockets, links and assets beneath whatever mount it was loaded at — so it works behind a reverse proxy at `/proxy/<lease>/` (`X-Forwarded-Prefix` is honoured for the `/` redirect).
 
 ### Fixed
 
@@ -26,8 +27,6 @@ For releases prior to this changelog, see the
 
 ### Changed
 * fix(apple-tv): observe TVOut screen as unrotated for accessibility by @EYHN in https://github.com/tddworks/baguette/pull/187
-
-
 
 ---
 
