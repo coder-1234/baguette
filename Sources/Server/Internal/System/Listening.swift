@@ -26,6 +26,12 @@ extension Server {
             ),
             configuration: .init(address: .hostname(host, port: port))
         )
-        try await app.runService()
+        do {
+            try await app.runService()
+        } catch {
+            await pluginRuns.shutdown()
+            throw error
+        }
+        await pluginRuns.shutdown()
     }
 }
