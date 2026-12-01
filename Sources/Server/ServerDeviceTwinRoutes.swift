@@ -100,7 +100,7 @@ extension Server {
 
         // The unified page: same sim.html shell as `/simulators/:udid`;
         // the JS switches its base path from the URL.
-        router.get("/devices/:udid") { _, _ in Self.staticAsset("sim.html") }
+        router.get("/devices/:udid") { r, _ in Self.htmlPage("sim.html", request: r, rootPath: rootPath) }
 
         // A still of any device's screen — a simulator's or a phone's —
         // under both trees; the simulator's old spelling is the same

@@ -43,7 +43,7 @@ extension Server {
             router.post(RouterPath(path)) { request, _ in
                 if let rejected = rejectUntrustedBrowser(request) { return rejected }
                 let offer = String(buffer: try await request.body.collect(upTo: 64 * 1024))
-                return Self.admit(offer: offer, request: request, devices: devices, viewers: viewers)
+                return Self.admit(offer: offer, request: request, devices: devices, viewers: viewers, rootPath: rootPath)
             }
         }
         for path in Self.deviceRoutes("whep/:viewer") {
@@ -69,7 +69,8 @@ extension Server {
     /// A viewer for the device the path names, on the display plane the query
     /// asks for, with the congestion control it asks for (`CongestionChoice`)
     /// and the codec (`CodecChoice`).
-    static func admit(offer: String, request: Request, devices: any Devices, viewers: WebRTCViewers) -> Response {
+    static func admit(offer: String, request: Request, devices: any Devices, viewers: WebRTCViewers,
+        rootPath: RootPath = try! RootPath()) -> Response {
         var congestion: CongestionChoice?
         if let asked = request.uri.queryParameters.get("congestion").map({ String($0) }) {
             guard let choice = CongestionChoice(rawValue: asked) else {
@@ -115,7 +116,7 @@ extension Server {
                 offer: offer, on: bound.screen, of: DeviceID(udid), input: bound.input, congestion: congestion, pacing: pacing, rtx: rtx, codec: codec)
             return Response(
                 status: .created,
-                headers: Self.answerHeaders(location: "/devices/\(udid)/whep/\(id)", iceServers: viewers.iceServers),
+                headers: Self.answerHeaders(location: Self.forwardedPrefix(request) + rootPath.route("/devices/\(udid)/whep/\(id)"), iceServers: viewers.iceServers),
                 body: .init(byteBuffer: ByteBuffer(string: answer)))
         } catch let refusal as DeviceError {
             return Self.refusal(refusal)

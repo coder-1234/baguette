@@ -16,11 +16,12 @@ extension Server {
         rejectUntrustedBrowser: @escaping @Sendable (Request) -> Response?
     ) {
         guard let shares = screenShares else { return }
+        let rootPath = rootPath
 
         // The page a viewer opens on its device to share this Mac to it.
         router.get("/mac/share") { r, _ in
             if let rejected = rejectUntrustedBrowser(r) { return rejected }
-            return Self.staticAsset("mac-share.html")
+            return Self.htmlPage("mac-share.html", request: r, rootPath: rootPath)
         }
 
         router.post("/mac/shares") { r, _ in

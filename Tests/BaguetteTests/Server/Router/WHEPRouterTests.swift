@@ -90,6 +90,17 @@ struct WHEPRouterTests {
         }
     }
 
+    @Test func `should name the viewer beneath the mount a reverse proxy says it stripped`() async throws {
+        try await whepServer().test { client in
+            var headers = sdp
+            headers[HTTPField.Name("X-Forwarded-Prefix")!] = "/proxy/test"
+            let response = try await client.send(.post, "/devices/U/whep", body: offer, headers: headers)
+
+            #expect(response.status == .created)
+            #expect(response.header("Location")?.hasPrefix("/proxy/test/devices/U/whep/") == true)
+        }
+    }
+
     @Test func `should say so when no device has the id`() async throws {
         try await whepServer().test { client in
             let response = try await client.send(.post, "/devices/ghost/whep", body: offer, headers: sdp)
