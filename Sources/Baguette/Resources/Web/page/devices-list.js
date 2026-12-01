@@ -395,7 +395,7 @@ export function devicesList({ offers = () => [] } = {}) {
   /** Whether `id` has reached where `action` takes it. */
   function arrived(action, id) {
     const device = state.devices.find(d => d.id === id);
-    if (!device) return action === 'shutdown';
+    if (!device) return false;
     return action === 'boot' ? device.state === 'ready' : device.state === 'off';
   }
 
