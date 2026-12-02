@@ -9,18 +9,24 @@ import Foundation
 struct HostResourcesTests {
 
     private let gb: UInt64 = 1 << 30
+    private let pagesPerGB: UInt64 = 65_536   // 16 KB pages
 
     private func counters(
+        appPages: UInt64? = nil,
+        internalPages: UInt64? = nil,
+        purgeablePages: UInt64? = nil,
+        wiredPages: UInt64? = nil,
+        compressedPages: UInt64? = nil,
         pressureLevel: Int32 = 1,
         volumes: [HostCounters.Volume] = []
     ) -> HostCounters {
         HostCounters(
             physicalMemoryBytes: 32 * gb,
             pageSizeBytes: 16_384,
-            freePages: 65_536,          // 1 GB
-            inactivePages: 131_072,     // 2 GB
-            speculativePages: 32_768,   // 0.5 GB
-            purgeablePages: 32_768,     // 0.5 GB
+            internalPages: internalPages ?? 20 * pagesPerGB,
+            purgeablePages: purgeablePages ?? 2 * pagesPerGB,
+            wiredPages: wiredPages ?? 4 * pagesPerGB,
+            compressedPages: compressedPages ?? 2 * pagesPerGB,
             pressureLevel: pressureLevel,
             volumes: volumes,
             cores: 10,
@@ -28,11 +34,32 @@ struct HostResourcesTests {
         )
     }
 
-    @Test func `should count reclaimable cache as available memory, not only free pages`() {
+    @Test func `should count memory as available unless apps, the kernel or the compressor hold it`() {
+        // used = (20 − 2) app + 4 wired + 2 compressed = 24 GB of 32
         let resources = HostResources.from(counters())
 
         #expect(resources.memory.totalBytes == 32 * gb)
-        #expect(resources.memory.availableBytes == 4 * gb)
+        #expect(resources.memory.availableBytes == 8 * gb)
+    }
+
+    @Test func `should count purgeable memory only once when apps hold it`() {
+        // Purgeable pages live inside internal ones: counting them again
+        // would report memory that isn't there.
+        let resources = HostResources.from(counters(internalPages: 10 * pagesPerGB, purgeablePages: 10 * pagesPerGB))
+
+        #expect(resources.memory.availableBytes == 26 * gb)
+    }
+
+    @Test func `should report no app memory when purgeable reads above internal mid-update`() {
+        let resources = HostResources.from(counters(internalPages: 1 * pagesPerGB, purgeablePages: 3 * pagesPerGB))
+
+        #expect(resources.memory.availableBytes == 26 * gb)
+    }
+
+    @Test func `should report no available memory when the counters read above the Mac's total`() {
+        let resources = HostResources.from(counters(internalPages: 40 * pagesPerGB, purgeablePages: 0))
+
+        #expect(resources.memory.availableBytes == 0)
     }
 
     @Test func `should report normal pressure when macOS is at ease`() {
@@ -54,9 +81,9 @@ struct HostResourcesTests {
     @Test func `should report free disk for each place devices live`() {
         let resources = HostResources.from(counters(volumes: [
             .init(role: "simulators", path: "/Users/ci/Library/Developer/CoreSimulator",
-                  totalBytes: 1000 * gb, freeBytes: 120 * gb),
+                  volumeId: "A", totalBytes: 1000 * gb, freeBytes: 120 * gb),
             .init(role: "emulators", path: "/Users/ci/.android/avd",
-                  totalBytes: 2000 * gb, freeBytes: 900 * gb),
+                  volumeId: "B", totalBytes: 2000 * gb, freeBytes: 900 * gb),
         ]))
 
         #expect(resources.disks.map(\.role) == ["simulators", "emulators"])
@@ -65,7 +92,7 @@ struct HostResourcesTests {
 
     @Test func `should describe the host as JSON a pool can read`() throws {
         let json = HostResources.from(counters(volumes: [
-            .init(role: "simulators", path: "/sims", totalBytes: 10 * gb, freeBytes: 3 * gb),
+            .init(role: "simulators", path: "/sims", volumeId: "VOL-1", totalBytes: 10 * gb, freeBytes: 3 * gb),
         ])).json
 
         let object = try #require(
@@ -75,11 +102,24 @@ struct HostResourcesTests {
         let disks = try #require(object["disks"] as? [[String: Any]])
         let cpu = try #require(object["cpu"] as? [String: Any])
         #expect(memory["totalBytes"] as? UInt64 == 32 * gb)
-        #expect(memory["availableBytes"] as? UInt64 == 4 * gb)
+        #expect(memory["availableBytes"] as? UInt64 == 8 * gb)
         #expect(memory["pressure"] as? String == "normal")
         #expect(disks.first?["role"] as? String == "simulators")
+        #expect(disks.first?["volumeId"] as? String == "VOL-1")
         #expect(disks.first?["freeBytes"] as? UInt64 == 3 * gb)
         #expect(cpu["cores"] as? Int == 10)
         #expect(cpu["load1m"] as? Double == 3.25)
+    }
+
+    @Test func `should name the volume after its role when macOS gives it no identity`() throws {
+        let json = HostResources.from(counters(volumes: [
+            .init(role: "emulators", path: "/avd", volumeId: nil, totalBytes: 10 * gb, freeBytes: 3 * gb),
+        ])).json
+
+        let object = try #require(
+            try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]
+        )
+        let disks = try #require(object["disks"] as? [[String: Any]])
+        #expect(disks.first?["volumeId"] as? String == "unknown-volume:emulators")
     }
 }

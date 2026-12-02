@@ -11,7 +11,7 @@ struct HostResourcesRouteTests {
 
     private let sample = HostCounters(
         physicalMemoryBytes: 8 << 30, pageSizeBytes: 16_384,
-        freePages: 1, inactivePages: 0, speculativePages: 0, purgeablePages: 0,
+        internalPages: 1, purgeablePages: 0, wiredPages: 0, compressedPages: 0,
         pressureLevel: 1, volumes: [], cores: 8, load1m: 0.5
     )
 

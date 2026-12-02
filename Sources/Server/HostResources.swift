@@ -8,16 +8,18 @@ struct HostCounters: Equatable, Sendable {
     struct Volume: Equatable, Sendable {
         let role: String
         let path: String
+        /// Which volume this is, so two roles on one disk are seen as one.
+        let volumeId: String?
         let totalBytes: UInt64
         let freeBytes: UInt64
     }
 
     let physicalMemoryBytes: UInt64
     let pageSizeBytes: UInt64
-    let freePages: UInt64
-    let inactivePages: UInt64
-    let speculativePages: UInt64
+    let internalPages: UInt64
     let purgeablePages: UInt64
+    let wiredPages: UInt64
+    let compressedPages: UInt64
     /// `kern.memorystatus_vm_pressure_level`: 1 normal, 2 warn, 4 critical.
     let pressureLevel: Int32
     let volumes: [Volume]
@@ -33,8 +35,8 @@ struct HostResources: Equatable, Sendable {
 
     struct Memory: Equatable, Sendable {
         let totalBytes: UInt64
-        /// What macOS can hand out without swapping: free pages plus the
-        /// cache it drops on demand. `free` alone is always near zero.
+        /// What macOS can hand out without swapping, as Activity Monitor
+        /// counts it: total less app, wired and compressed memory.
         let availableBytes: UInt64
         let pressure: Pressure
     }
@@ -49,12 +51,13 @@ struct HostResources: Equatable, Sendable {
     let cpu: CPU
 
     static func from(_ counters: HostCounters) -> HostResources {
-        let reclaimablePages = counters.freePages + counters.inactivePages
-            + counters.speculativePages + counters.purgeablePages
+        // Counters aren't read atomically, so a difference may dip below zero.
+        let appPages = counters.internalPages.subtractingClamped(counters.purgeablePages)
+        let usedBytes = (appPages + counters.wiredPages + counters.compressedPages) * counters.pageSizeBytes
         return HostResources(
             memory: Memory(
                 totalBytes: counters.physicalMemoryBytes,
-                availableBytes: reclaimablePages * counters.pageSizeBytes,
+                availableBytes: counters.physicalMemoryBytes.subtractingClamped(usedBytes),
                 pressure: pressure(level: counters.pressureLevel)
             ),
             disks: counters.volumes,
@@ -82,6 +85,7 @@ struct HostResources: Equatable, Sendable {
                 [
                     "role": volume.role,
                     "path": volume.path,
+                    "volumeId": volume.volumeId ?? "unknown-volume:\(volume.role)",
                     "totalBytes": volume.totalBytes,
                     "freeBytes": volume.freeBytes,
                 ]
@@ -91,4 +95,8 @@ struct HostResources: Equatable, Sendable {
         let data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data("{}".utf8)
         return String(decoding: data, as: UTF8.self)
     }
+}
+
+private extension UInt64 {
+    func subtractingClamped(_ other: UInt64) -> UInt64 { self > other ? self - other : 0 }
 }
