@@ -13,10 +13,10 @@ struct MachHostGauge: HostGauge {
         return HostCounters(
             physicalMemoryBytes: ProcessInfo.processInfo.physicalMemory,
             pageSizeBytes: UInt64(getpagesize()),
-            freePages: UInt64(vm.free_count),
-            inactivePages: UInt64(vm.inactive_count),
-            speculativePages: UInt64(vm.speculative_count),
+            internalPages: UInt64(vm.internal_page_count),
             purgeablePages: UInt64(vm.purgeable_count),
+            wiredPages: UInt64(vm.wire_count),
+            compressedPages: UInt64(vm.compressor_page_count),
             pressureLevel: pressureLevel(),
             volumes: Self.deviceHomes().compactMap(volume),
             cores: ProcessInfo.processInfo.activeProcessorCount,
@@ -65,12 +65,14 @@ struct MachHostGauge: HostGauge {
         while !FileManager.default.fileExists(atPath: url.path), url.path != "/" {
             url.deleteLastPathComponent()
         }
-        let keys: Set<URLResourceKey> = [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey]
+        let keys: Set<URLResourceKey> = [
+            .volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey, .volumeUUIDStringKey,
+        ]
         guard let values = try? url.resourceValues(forKeys: keys),
               let total = values.volumeTotalCapacity,
               let free = values.volumeAvailableCapacityForImportantUsage else { return nil }
         return HostCounters.Volume(
-            role: home.role, path: home.path,
+            role: home.role, path: home.path, volumeId: values.volumeUUIDString,
             totalBytes: UInt64(max(total, 0)), freeBytes: UInt64(max(free, 0))
         )
     }
