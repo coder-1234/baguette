@@ -136,7 +136,7 @@ struct TapCommand: ParsableCommand {
 
     func run() throws {
         if label != nil { return try runByLabel() }
-        let gesture = try orExitNow { try gesture() }
+        let gesture = try orExitNow { try self.gesture() }
         let sim = try resolve(udid: options.udid, deviceSet: options.deviceSet)
         if thenDescribeUI {
             let role = try sim.roleOrExit(for: gesture)
@@ -435,7 +435,7 @@ struct KeyCommand: ParsableCommand {
     }
 
     func run() throws {
-        let keystroke = try orExitNow { try keystroke() }
+        let keystroke = try orExitNow { try self.keystroke() }
         let sim = try resolve(udid: options.udid, deviceSet: options.deviceSet)
         try runOrExit(keystroke.execute(on: try sim.roleOrExit(for: keystroke)), action: "key")
     }
@@ -464,7 +464,7 @@ struct TypeCommand: ParsableCommand {
     }
 
     func run() throws {
-        let gesture = try orExitNow { try gesture() }
+        let gesture = try orExitNow { try self.gesture() }
         let sim = try resolve(udid: options.udid, deviceSet: options.deviceSet)
         try runOrExit(gesture.execute(on: try sim.roleOrExit(for: gesture)), action: "type")
     }

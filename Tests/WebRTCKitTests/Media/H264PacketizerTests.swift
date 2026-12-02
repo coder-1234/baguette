@@ -50,10 +50,8 @@ struct H264PacketizerTests {
 
         let payloads = packetizer.payloads(picture: avcc([slice]), parameterSets: [sps, pps])
 
-        #expect(payloads == [
-            Data([0x78, 0x00, 0x04]) + sps + Data([0x00, 0x03]) + pps,
-            slice,
-        ])
+        let stapA: Data = Data([0x78, 0x00, 0x04]) + sps + Data([0x00, 0x03]) + pps
+        #expect(payloads == [stapA, slice])
     }
 
     @Test func `should send no packets for an empty picture`() {

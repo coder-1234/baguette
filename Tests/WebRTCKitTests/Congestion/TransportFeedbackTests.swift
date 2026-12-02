@@ -80,7 +80,7 @@ extension RTCPFeedbackTests {
     @Test func `should read transport-cc feedback among the browser's reports`() throws {
         let body: [UInt8] = [0, 0, 0, 1, 0xCA, 0xFE, 0xBA, 0xBE]
             + fci(base: 100, count: 1, reference: 0, feedbackCount: 0, [0x20, 0x01, 4, 0])   // padded to a word
-        let packet = [0x80 | 15, 205, 0, UInt8(body.count / 4)] + body
+        let packet: [UInt8] = [UInt8(0x80 | 15), 205, 0, UInt8(body.count / 4)] + body
 
         let read = RTCPFeedback.parse(Data(packet))
 
