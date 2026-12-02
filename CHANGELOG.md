@@ -13,6 +13,7 @@ For releases prior to this changelog, see the
 ### Added
 
 - `baguette fingers` and a `fingers` gesture: one to five fingers at once, so a simulator, foldable or iPhone can take an app's three-finger swipe or four-finger spread; a device without a hand refuses it by name. → [docs](docs/features/touches/README.md#several-fingers)
+- `GET /host/resources.json` — this Mac's memory (available bytes counting reclaimable cache, plus macOS memory pressure), free disk where simulators and emulators live, and CPU load, so a pool in front of several Macs can choose where to boot the next device.
 
 ### Fixed
 
@@ -25,8 +26,6 @@ For releases prior to this changelog, see the
 
 ### Changed
 * fix(apple-tv): observe TVOut screen as unrotated for accessibility by @EYHN in https://github.com/tddworks/baguette/pull/187
-
-
 
 ---
 
