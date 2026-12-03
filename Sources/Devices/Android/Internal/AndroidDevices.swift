@@ -121,6 +121,7 @@ struct AndroidDevice: Device {
         abilities.register(.key) { keys }
         if let input { abilities.register(.scroll) { input.value } }
         abilities.register(.typing) { keys }
+        abilities.register(.packages) { AdbPackages(serial: serial, adb: adb) }
         return abilities
     }
 }

@@ -1,8 +1,8 @@
 // page/internal/file-drop.js — drag-and-drop files onto the device.
 //
 // Exports `SimFileDrop` so page/device-page.js can make the focus view
-// accept dropped files: an .ipa/.app installs an app, an image/video lands
-// in Photos.
+// accept dropped files: an .ipa/.app installs an app (an .apk on Android),
+// an image/video lands in Photos.
 //
 // This is a dumb sender. For each dropped file it POSTs the raw bytes to
 // `POST /devices/<udid>/files?name=<filename>` and shows the result.

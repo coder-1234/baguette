@@ -13,6 +13,7 @@ For releases prior to this changelog, see the
 ### Added
 
 - `baguette fingers` and a `fingers` gesture: one to five fingers at once, so a simulator, foldable or iPhone can take an app's three-finger swipe or four-finger spread; a device without a hand refuses it by name. → [docs](docs/features/touches/README.md#several-fingers)
+- `POST /devices/<udid>/apps` (and `/files`, and drag-and-drop) installs an `.apk` on an Android emulator with `adb install -r`; adb's `INSTALL_FAILED_…` line comes back in `error`, and an `.apk` on iOS or an `.ipa` on Android is refused by name (`422`). → [docs](docs/features/file-upload/README.md)
 
 ### Fixed
 

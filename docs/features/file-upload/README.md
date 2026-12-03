@@ -27,6 +27,7 @@ folder-form `.app` bundle works too: the page zips it and uploads the zip.
 |---|---|
 | `.ipa`, `.app` | Installed (Home screen) |
 | `.zip` carrying one `.app` at its top level | Extracted, then installed |
+| `.apk` (Android device) | Installed with `adb install -r` |
 | `png jpg jpeg gif heic heif mov mp4 m4v` | Photos |
 | anything else | Refused (`415`) |
 
@@ -52,9 +53,9 @@ curl -X POST --data-binary @MyApp.ipa \
 | 200 | `{"ok":true,"kind":"app"}` or `{"ok":true,"kind":"media"}` |
 | 400 | Upload too large (> 1 GiB) or unreadable |
 | 404 | Unknown udid |
-| 422 | The device can't take that kind of file (no apps or Photos), named |
-| 415 | `no home for .<ext> …`; or a zip that isn't an installable app: corrupt, over the 4 GiB decompression cap, or not exactly one top-level `.app` (the reason is in `error`) |
-| 500 | simctl failed (device not booted, bad bundle) |
+| 422 | The device can't take that kind of file, named: no apps or Photos, an `.apk` on iOS (`can't do packages`), an `.ipa` on Android (`can't do apps`) |
+| 415 | `no home for .<ext> …`; or a zip that isn't an installable app: corrupt, over the 4 GiB decompression cap, or not exactly one top-level `.app`; an `.apk` that isn't a zip (the reason is in `error`) |
+| 500 | simctl failed (device not booted, bad bundle); or `install failed: <adb's line>`, e.g. `Failure [INSTALL_FAILED_OLDER_SDK]` |
 
 `name` is reduced to its last path component. An unknown extension is rejected
 before the body is read, so a junk drop never uploads megabytes. A folder

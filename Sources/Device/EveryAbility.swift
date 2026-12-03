@@ -75,6 +75,10 @@ public extension Ability where Role == any Apps {
     static var apps: Self { .init(name: "apps") }
 }
 
+public extension Ability where Role == any Packages {
+    static var packages: Self { .init(name: "packages") }
+}
+
 public extension Ability where Role == any Defaults {
     static var defaults: Self { .init(name: "defaults") }
 }
