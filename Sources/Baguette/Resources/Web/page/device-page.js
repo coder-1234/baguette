@@ -237,12 +237,12 @@ export function devicePage() {
     // while they arrive.
     void capture().ensureCaptureModules().then(() => capture().mountCaptureUI());
 
-    // Drag-and-drop: drop an .ipa/.app to install, or an image/video to
-    // add to Photos. Dumb sender — POSTs the bytes to `/files`; the
+    // Drag-and-drop: drop an .ipa/.app (an .apk on Android) to install,
+    // or an image/video to add to Photos. Dumb sender — POSTs the bytes to `/files`; the
     // Swift side routes by extension. The drop zone + highlight are
     // scoped to the device frame so the overlay traces the phone, not
     // the whole page. See docs/features/file-upload/README.md.
-    if (can('apps') || can('photos')) {
+    if (can('apps') || can('packages') || can('photos')) {
       SimFileDrop.attach(document.getElementById('nativeDeviceFrame'), { udid });
     }
 
