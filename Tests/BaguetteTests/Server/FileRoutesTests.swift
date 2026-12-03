@@ -182,6 +182,72 @@ struct FileRoutesTests {
         #expect(outcome == .dispatchFailed)
     }
 
+    // MARK: - Android packages
+
+    @Test func `should install a dropped .apk on an Android device`() async {
+        let packages = MockPackages()
+        let host = routeDevices(name: "Pixel 9") { $0.register(.packages) { packages } }
+        given(packages).install(.any).willReturn(())
+
+        let outcome = await Server.addFile(
+            udid: "U", path: URL(fileURLWithPath: "/tmp/up/app.apk"), devices: host, allowing: .apps
+        )
+        #expect(outcome == .installed)
+        verify(packages).install(.value(AndroidPackage(path: URL(fileURLWithPath: "/tmp/up/app.apk")))).called(1)
+    }
+
+    @Test func `should refuse an .apk for an iOS device, naming it`() async {
+        let apps = MockApps()
+        let host = routeDevices(name: "iPhone 17") { $0.register(.apps) { apps } }
+
+        #expect(await Server.addFile(
+            udid: "U", path: URL(fileURLWithPath: "/tmp/up/app.apk"), devices: host
+        ) == .refused(.unable(ability: "packages", device: "iPhone 17")))
+        verify(apps).install(.any).called(0)
+    }
+
+    @Test func `should refuse an .ipa for an Android device, naming it`() async {
+        let packages = MockPackages()
+        let host = routeDevices(name: "Pixel 9") { $0.register(.packages) { packages } }
+
+        #expect(await Server.addFile(
+            udid: "U", path: URL(fileURLWithPath: "/tmp/up/MyApp.ipa"), devices: host
+        ) == .refused(.unable(ability: "apps", device: "Pixel 9")))
+        verify(packages).install(.any).called(0)
+    }
+
+    @Test func `should refuse an .apk on the media route`() async {
+        let packages = MockPackages()
+        let host = routeDevices { $0.register(.packages) { packages } }
+
+        let outcome = await Server.addFile(
+            udid: "U", path: URL(fileURLWithPath: "/tmp/up/app.apk"), devices: host, allowing: .media
+        )
+        #expect(outcome == .wrongKind(ext: "apk"))
+        verify(packages).install(.any).called(0)
+    }
+
+    @Test func `should refuse an .apk that isn't a zip and say why`() async {
+        let packages = MockPackages()
+        let host = routeDevices { $0.register(.packages) { packages } }
+        given(packages).install(.any).willThrow(PackagesError.notAnArchive)
+
+        #expect(await Server.addFile(
+            udid: "U", path: URL(fileURLWithPath: "/tmp/up/app.apk"), devices: host
+        ) == .badArchive(reason: "not an Android package (no zip header)"))
+    }
+
+    @Test func `should say why the device refused an .apk`() async {
+        let packages = MockPackages()
+        let host = routeDevices { $0.register(.packages) { packages } }
+        given(packages).install(.any)
+            .willThrow(PackagesError.installFailed(message: "Failure [INSTALL_FAILED_OLDER_SDK]"))
+
+        #expect(await Server.addFile(
+            udid: "U", path: URL(fileURLWithPath: "/tmp/up/app.apk"), devices: host
+        ) == .installFailed(reason: "Failure [INSTALL_FAILED_OLDER_SDK]"))
+    }
+
     @Test func `should report a failed dispatch when simctl cannot install an .ipa`() async {
         let apps = MockApps()
         let host = routeDevices { $0.register(.apps) { apps } }

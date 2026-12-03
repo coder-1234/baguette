@@ -24,6 +24,12 @@ struct AndroidTool: Sendable {
     /// The Android Emulator this Mac has, or nil when it has none.
     static var emulator: AndroidTool? { AndroidSDKLocation.emulator().map { AndroidTool(executable: $0) } }
 
+    /// The same tool, given `timeout` to answer — for a call that is long by
+    /// nature, like installing a large app.
+    func waiting(upTo timeout: TimeInterval) -> AndroidTool {
+        AndroidTool(executable: executable, timeout: timeout, makeSubprocess: makeSubprocess)
+    }
+
     /// Run `adb <arguments>`, blocking until it exits.
     func runAndWait(_ arguments: [String]) throws -> Data {
         let done = DispatchSemaphore(value: 0)

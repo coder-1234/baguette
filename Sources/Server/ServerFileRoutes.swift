@@ -109,7 +109,7 @@ extension Server {
 
     /// Outcome of `POST …/files`.
     enum AddFileOutcome: Equatable {
-        case installed              // an app → simctl install
+        case installed              // an app → simctl install, an .apk → adb install
         case added                  // media → simctl addmedia
         case unsupported(ext: String)
         /// The file has a home on a simulator, just not through *this*
@@ -117,7 +117,9 @@ extension Server {
         /// Distinct from `.unsupported` because the fix is different:
         /// use the other endpoint, don't convert the file.
         case wrongKind(ext: String)
-        case badArchive(reason: String)   // a zip that isn't a packed .app
+        case badArchive(reason: String)   // a zip that isn't a packed .app, an .apk that isn't a zip
+        /// The device refused the app, in its own words (`INSTALL_FAILED_…`).
+        case installFailed(reason: String)
         case unknownDevice
         /// The device can't take this kind of file.
         case refused(DeviceError)
@@ -153,6 +155,7 @@ extension Server {
         // home on a simulator — or no home on *this* route — don't
         // bother uploading megabytes to find out.
         let isApp = AppBundle.at(nameURL) != nil || AppArchive.at(nameURL) != nil
+            || AndroidPackage.at(nameURL) != nil
         let isMedia = MediaItem.at(nameURL) != nil
         guard isApp || isMedia else {
             return pluginError(
@@ -199,6 +202,8 @@ extension Server {
             return pluginError("unknown udid: \(udid)", status: .notFound)
         case .refused(let refusal):
             return Self.refusal(refusal)
+        case .installFailed(let reason):
+            return pluginError("install failed: \(reason)", status: .internalServerError)
         case .dispatchFailed:
             return pluginError("file upload failed (simctl error — is the device booted?)", status: .internalServerError)
         }
@@ -240,6 +245,15 @@ extension Server {
                 }
                 return .installed
             }
+            if let package = AndroidPackage.at(path) {
+                guard kinds.contains(.apps) else { return .wrongKind(ext: path.pathExtension.lowercased()) }
+                switch role(.packages, of: udid, in: devices) {
+                case .unknownDevice: return .unknownDevice
+                case .refused(let refusal): return .refused(refusal)
+                case .role(let packages): try await packages.install(package)
+                }
+                return .installed
+            }
             if let media = MediaItem.at(path) {
                 guard kinds.contains(.media) else { return .wrongKind(ext: path.pathExtension.lowercased()) }
                 switch role(.photos, of: udid, in: devices) {
@@ -261,6 +275,11 @@ extension Server {
             // that will notice when a new `AppsError` case does.
             case .installFailed, .openFailed, .deliverFailed, .notificationsNotAllowed, .listFailed, .terminateFailed, .launchFailed:
                 return .dispatchFailed
+            }
+        } catch let error as PackagesError {
+            switch error {
+            case .notAnArchive: return .badArchive(reason: error.description)
+            case .installFailed(let message): return .installFailed(reason: message)
             }
         } catch {
             return .dispatchFailed
