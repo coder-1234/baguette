@@ -377,7 +377,7 @@ struct FingersCommand: ParsableCommand {
     }
 
     func run() throws {
-        let gesture = try orExitNow { try gesture() }
+        let gesture = try orExitNow { try self.gesture() }
         let sim = try resolve(udid: options.udid, deviceSet: options.deviceSet)
         try runOrExit(gesture.execute(on: try sim.roleOrExit(for: gesture)), action: "fingers")
     }
