@@ -8,7 +8,7 @@ import Foundation
 /// `timeout` is stopped and refused: a hung adb must not hold up every
 /// device lookup behind it.
 struct AndroidTool: Sendable {
-    private let executable: URL
+    let executable: URL
     private let timeout: TimeInterval
     private let makeSubprocess: @Sendable () -> any Subprocess
 

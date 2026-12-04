@@ -33,4 +33,10 @@ public enum LogStreamError: Error, Equatable {
     case spawnFailed(reason: String)
     case alreadyStarted
     case nonZeroExit(code: Int32)
+    /// The device can't filter this way (an Android device has no predicates).
+    case unsupportedFilter(reason: String)
+    /// The app to follow isn't running, so it has no logs to follow.
+    case appNotRunning(bundleId: String)
+    /// The stream ended without being stopped — its device went away.
+    case streamEnded
 }
