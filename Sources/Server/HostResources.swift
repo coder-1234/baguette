@@ -22,6 +22,8 @@ struct HostCounters: Equatable, Sendable {
     let compressedPages: UInt64
     /// `kern.memorystatus_vm_pressure_level`: 1 normal, 2 warn, 4 critical.
     let pressureLevel: Int32
+    /// `vm.swapusage` used bytes: memory macOS has pushed out to disk.
+    let swapUsedBytes: UInt64
     let volumes: [Volume]
     let cores: Int
     let load1m: Double
@@ -35,9 +37,11 @@ struct HostResources: Equatable, Sendable {
 
     struct Memory: Equatable, Sendable {
         let totalBytes: UInt64
-        /// What macOS can hand out without swapping, as Activity Monitor
-        /// counts it: total less app, wired and compressed memory.
+        /// What macOS can hand out without swapping: total less app, wired
+        /// and compressed memory, less what is already swapped out. Swapped
+        /// pages leave the counters, so without them a full Mac reads as free.
         let availableBytes: UInt64
+        let swapUsedBytes: UInt64
         let pressure: Pressure
     }
 
@@ -57,7 +61,10 @@ struct HostResources: Equatable, Sendable {
         return HostResources(
             memory: Memory(
                 totalBytes: counters.physicalMemoryBytes,
-                availableBytes: counters.physicalMemoryBytes.subtractingClamped(usedBytes),
+                availableBytes: counters.physicalMemoryBytes
+                    .subtractingClamped(usedBytes)
+                    .subtractingClamped(counters.swapUsedBytes),
+                swapUsedBytes: counters.swapUsedBytes,
                 pressure: pressure(level: counters.pressureLevel)
             ),
             disks: counters.volumes,
@@ -79,6 +86,7 @@ struct HostResources: Equatable, Sendable {
             "memory": [
                 "totalBytes": memory.totalBytes,
                 "availableBytes": memory.availableBytes,
+                "swapUsedBytes": memory.swapUsedBytes,
                 "pressure": memory.pressure.rawValue,
             ],
             "disks": disks.map { volume -> [String: Any] in

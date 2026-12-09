@@ -18,6 +18,7 @@ struct HostResourcesTests {
         wiredPages: UInt64? = nil,
         compressedPages: UInt64? = nil,
         pressureLevel: Int32 = 1,
+        swapUsedBytes: UInt64 = 0,
         volumes: [HostCounters.Volume] = []
     ) -> HostCounters {
         HostCounters(
@@ -28,6 +29,7 @@ struct HostResourcesTests {
             wiredPages: wiredPages ?? 4 * pagesPerGB,
             compressedPages: compressedPages ?? 2 * pagesPerGB,
             pressureLevel: pressureLevel,
+            swapUsedBytes: swapUsedBytes,
             volumes: volumes,
             cores: 10,
             load1m: 3.25
@@ -62,6 +64,21 @@ struct HostResourcesTests {
         #expect(resources.memory.availableBytes == 0)
     }
 
+    @Test func `should report less available memory when the host is swapping`() {
+        // Swapped-out pages leave the used counters, so a full Mac would
+        // otherwise read as having room: 8 GB free less 3 GB in swap.
+        let resources = HostResources.from(counters(swapUsedBytes: 3 * gb))
+
+        #expect(resources.memory.availableBytes == 5 * gb)
+        #expect(resources.memory.swapUsedBytes == 3 * gb)
+    }
+
+    @Test func `should report no available memory when swap exceeds what is free`() {
+        let resources = HostResources.from(counters(swapUsedBytes: 12 * gb))
+
+        #expect(resources.memory.availableBytes == 0)
+    }
+
     @Test func `should report normal pressure when macOS is at ease`() {
         #expect(HostResources.from(counters(pressureLevel: 1)).memory.pressure == .normal)
     }
@@ -91,7 +108,7 @@ struct HostResourcesTests {
     }
 
     @Test func `should describe the host as JSON a pool can read`() throws {
-        let json = HostResources.from(counters(volumes: [
+        let json = HostResources.from(counters(swapUsedBytes: 1 * gb, volumes: [
             .init(role: "simulators", path: "/sims", volumeId: "VOL-1", totalBytes: 10 * gb, freeBytes: 3 * gb),
         ])).json
 
@@ -102,7 +119,8 @@ struct HostResourcesTests {
         let disks = try #require(object["disks"] as? [[String: Any]])
         let cpu = try #require(object["cpu"] as? [String: Any])
         #expect(memory["totalBytes"] as? UInt64 == 32 * gb)
-        #expect(memory["availableBytes"] as? UInt64 == 8 * gb)
+        #expect(memory["availableBytes"] as? UInt64 == 7 * gb)
+        #expect(memory["swapUsedBytes"] as? UInt64 == 1 * gb)
         #expect(memory["pressure"] as? String == "normal")
         #expect(disks.first?["role"] as? String == "simulators")
         #expect(disks.first?["volumeId"] as? String == "VOL-1")

@@ -18,6 +18,7 @@ struct MachHostGauge: HostGauge {
             wiredPages: UInt64(vm.wire_count),
             compressedPages: UInt64(vm.compressor_page_count),
             pressureLevel: pressureLevel(),
+            swapUsedBytes: swapUsedBytes(),
             volumes: Self.deviceHomes().compactMap(volume),
             cores: ProcessInfo.processInfo.activeProcessorCount,
             load1m: loaded > 0 ? load[0] : 0
@@ -45,6 +46,13 @@ struct MachHostGauge: HostGauge {
         var size = MemoryLayout<Int32>.size
         guard sysctlbyname("kern.memorystatus_vm_pressure_level", &level, &size, nil, 0) == 0 else { return 0 }
         return level
+    }
+
+    private func swapUsedBytes() -> UInt64 {
+        var usage = xsw_usage()
+        var size = MemoryLayout<xsw_usage>.size
+        guard sysctlbyname("vm.swapusage", &usage, &size, nil, 0) == 0 else { return 0 }
+        return usage.xsu_used
     }
 
     /// Where simulators and emulators keep their disks.
