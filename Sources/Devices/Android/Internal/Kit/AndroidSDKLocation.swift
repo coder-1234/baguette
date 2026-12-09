@@ -18,6 +18,16 @@ enum AndroidSDKLocation {
         first(in: sdks(environment, home).map { "\($0)/emulator/emulator" }, isExecutable)
     }
 
+    /// The folder avdmanager made for `avd`: under `ANDROID_AVD_HOME` when
+    /// set, else the user's `~/.android/avd`.
+    static func avdFolder(named avd: String,
+                          environment: [String: String] = ProcessInfo.processInfo.environment,
+                          home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
+        let root = environment["ANDROID_AVD_HOME"].map { URL(fileURLWithPath: $0, isDirectory: true) }
+            ?? home.appendingPathComponent(".android/avd", isDirectory: true)
+        return root.appendingPathComponent("\(avd).avd", isDirectory: true)
+    }
+
     private static func sdks(_ environment: [String: String], _ home: URL) -> [String] {
         [environment["ANDROID_HOME"], environment["ANDROID_SDK_ROOT"],
          home.appendingPathComponent("Library/Android/sdk").path].compactMap { $0 }

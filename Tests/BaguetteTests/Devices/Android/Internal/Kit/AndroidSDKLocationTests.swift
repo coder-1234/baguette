@@ -42,4 +42,14 @@ struct AndroidSDKLocationTests {
                                             isExecutable: { $0 == "/Users/someone/Library/Android/sdk/emulator/emulator" })?.path
             == "/Users/someone/Library/Android/sdk/emulator/emulator")
     }
+
+    @Test func `should find an AVD's folder in the user's Android home`() {
+        #expect(AndroidSDKLocation.avdFolder(named: "pixel", environment: [:], home: Self.home).path
+            == "/Users/someone/.android/avd/pixel.avd")
+    }
+
+    @Test func `should find an AVD's folder under ANDROID_AVD_HOME when it names one`() {
+        #expect(AndroidSDKLocation.avdFolder(named: "pixel", environment: ["ANDROID_AVD_HOME": "/avds"], home: Self.home).path
+            == "/avds/pixel.avd")
+    }
 }

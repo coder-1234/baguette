@@ -30,6 +30,15 @@ struct PowerRoutesTests {
         verify(power).turnOff().called(1)
     }
 
+    @Test func `should erase a device`() {
+        let power = MockPower()
+        given(power).erase().willReturn()
+        let host = routeDevices { $0.register(.power) { power } }
+
+        #expect(Server.applyPower(.erase, udid: "U", devices: host) == .ok)
+        verify(power).erase().called(1)
+    }
+
     @Test func `should refuse to boot a device that can't be turned on, naming it`() {
         let host = routeDevices(name: "Test iPhone")
 
@@ -53,5 +62,6 @@ struct PowerRoutesTests {
     @Test func `should answer a device under the devices tree and a simulator under its old one`() {
         #expect(Server.deviceRoutes("boot") == ["/devices/:udid/boot", "/simulators/:udid/boot"])
         #expect(Server.deviceRoutes("shutdown") == ["/devices/:udid/shutdown", "/simulators/:udid/shutdown"])
+        #expect(Server.deviceRoutes("erase") == ["/devices/:udid/erase", "/simulators/:udid/erase"])
     }
 }

@@ -158,6 +158,27 @@ struct SimulatorDeviceTests {
 
         verify(sim).shutdown().called(1)
     }
+
+    @Test func `should shut the simulator down and wipe it when it is erased`() throws {
+        let sim = simulator()
+        given(sim).shutdown().willReturn()
+        given(sim).erase().willReturn()
+
+        try SimulatorDevice(sim).abilities.require(.power).erase()
+
+        verify(sim).shutdown().called(1)
+        verify(sim).erase().called(1)
+    }
+
+    @Test func `should wipe a simulator that is already off when it is erased`() throws {
+        let sim = simulator()
+        given(sim).shutdown().willThrow(SimulatorError.shutdownFailed)
+        given(sim).erase().willReturn()
+
+        try SimulatorDevice(sim).abilities.require(.power).erase()
+
+        verify(sim).erase().called(1)
+    }
 }
 
 @Suite("SimulatorDevices")

@@ -13,6 +13,8 @@ extension Server {
     /// `POST …/boot`       turn the device on, then reclaim its input
     ///                     surface if Device Hub took it
     /// `POST …/shutdown`   turn it off
+    /// `POST …/erase`      turn it off and wipe what users left on it,
+    ///                     and the camera source staged for it here
     func registerPowerRoutes(
         on router: Router<BasicWebSocketRequestContext>,
         rejectUntrustedBrowser: @escaping @Sendable (Request) -> Response?
@@ -36,9 +38,19 @@ extension Server {
                 return Self.powerResponse(Self.applyPower(.shutdown, udid: udid, devices: devices), udid: udid)
             }
         }
+
+        for path in Self.deviceRoutes("erase") {
+            router.post(RouterPath(path)) { r, _ in
+                if let rejected = rejectUntrustedBrowser(r) { return rejected }
+                let udid = Self.udidParam(r)
+                let outcome = Self.applyPower(.erase, udid: udid, devices: devices)
+                if outcome == .ok { await CameraSourceStaging.shared.clear(udid: udid) }
+                return Self.powerResponse(outcome, udid: udid)
+            }
+        }
     }
 
-    enum PowerVerb { case boot, shutdown }
+    enum PowerVerb { case boot, shutdown, erase }
 
     /// One case per HTTP status a power route answers with.
     enum PowerOutcome: Equatable {
@@ -61,6 +73,7 @@ extension Server {
                 switch verb {
                 case .boot: try power.turnOn()
                 case .shutdown: try power.turnOff()
+                case .erase: try power.erase()
                 }
                 return .ok
             } catch {

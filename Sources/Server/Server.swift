@@ -26,6 +26,7 @@ import NIOCore
 ///   GET  /simulators/:udid                  → sim.html  (stream)
 ///   POST /simulators/:udid/boot             → simulator.boot()
 ///   POST /simulators/:udid/shutdown         → simulator.shutdown()
+///   POST /simulators/:udid/erase            → shut down, then wipe content and settings
 ///   GET  /simulators/:udid/chrome.json      → chrome layout JSON
 ///   GET  /simulators/:udid/bezel.png        → composite PNG
 ///   POST /simulators/:udid/input            → gesture     (TODO)

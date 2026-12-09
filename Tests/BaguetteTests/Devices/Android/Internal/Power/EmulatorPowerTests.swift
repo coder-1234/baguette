@@ -16,10 +16,29 @@ struct EmulatorPowerTests {
         func add(_ argv: [String]) { lock.withLock { _all.append(argv) } }
     }
 
-    private func power(serial: String?, _ fake: FakeDevicectl, _ launches: Launches) -> EmulatorPower {
+    private func power(serial: String?, _ fake: FakeDevicectl, _ launches: Launches,
+                       folder: URL = URL(fileURLWithPath: "/avd/baguette_pixel.avd"),
+                       stopWait: Duration = .seconds(30)) -> EmulatorPower {
         EmulatorPower(avd: "baguette_pixel", serial: serial, emulator: Self.emulatorTool,
                       adb: AndroidTool(executable: URL(fileURLWithPath: "/opt/homebrew/bin/adb"), makeSubprocess: fake.make),
+                      folder: folder, stopWait: stopWait,
                       launch: { tool, arguments in launches.add([tool.path] + arguments) })
+    }
+
+    /// An AVD folder as avdmanager leaves it after a few boots.
+    private func usedAVD() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("avd-test-\(UUID()).avd")
+        let fm = FileManager.default
+        try fm.createDirectory(at: folder.appendingPathComponent("snapshots/default_boot"), withIntermediateDirectories: true)
+        for name in ["config.ini", "userdata.img", "userdata-qemu.img", "userdata-qemu.img.qcow2",
+                     "cache.img", "cache.img.qcow2", "snapshots/default_boot/ram.bin"] {
+            try Data("x".utf8).write(to: folder.appendingPathComponent(name))
+        }
+        return folder
+    }
+
+    private func names(in folder: URL) throws -> Set<String> {
+        Set(try FileManager.default.contentsOfDirectory(atPath: folder.path))
     }
 
     @Test func `should turn an emulator on by starting its AVD with no window`() throws {
@@ -44,5 +63,38 @@ struct EmulatorPowerTests {
         try power(serial: nil, fake, Launches()).turnOff()
 
         #expect(fake.arguments.isEmpty)
+    }
+
+    @Test func `should stop a running emulator and wipe its data and snapshots when erased`() throws {
+        let fake = FakeDevicectl()
+        let folder = try usedAVD()
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        try power(serial: "emulator-5554", fake, Launches(), folder: folder).erase()
+
+        #expect(fake.arguments == [["-s", "emulator-5554", "emu", "kill"]])
+        #expect(try names(in: folder) == ["config.ini", "userdata.img"])
+    }
+
+    @Test func `should wipe an emulator that isn't running when erased`() throws {
+        let fake = FakeDevicectl()
+        let folder = try usedAVD()
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        try power(serial: nil, fake, Launches(), folder: folder).erase()
+
+        #expect(fake.arguments.isEmpty)
+        #expect(try names(in: folder) == ["config.ini", "userdata.img"])
+    }
+
+    @Test func `should refuse to erase an emulator that is still running when it was told to stop`() throws {
+        let folder = try usedAVD()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Data().write(to: folder.appendingPathComponent("hardware-qemu.ini.lock"))
+
+        #expect(throws: EmulatorPowerError.stillRunning(avd: "baguette_pixel")) {
+            try power(serial: "emulator-5554", FakeDevicectl(), Launches(), folder: folder, stopWait: .milliseconds(50)).erase()
+        }
+        #expect(try names(in: folder).contains("userdata-qemu.img"))
     }
 }

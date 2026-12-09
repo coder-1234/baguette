@@ -125,6 +125,12 @@ private struct SimulatorPower: Power {
     let simulator: any Simulator
     func turnOn() throws { try simulator.boot() }
     func turnOff() throws { try simulator.shutdown() }
+    /// A simulator that is already off refuses the shutdown; the erase
+    /// then says whether it really was off.
+    func erase() throws {
+        try? simulator.shutdown()
+        try simulator.erase()
+    }
 }
 
 extension DeviceKind.Platform {

@@ -8,4 +8,7 @@ import Mockable
 public protocol Power: Sendable {
     func turnOn() throws
     func turnOff() throws
+    /// Turns the device off and returns it to how it was made: no apps,
+    /// data, media or settings a user left. It stays off.
+    func erase() throws
 }

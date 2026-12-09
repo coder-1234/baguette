@@ -40,6 +40,8 @@ public protocol Simulator: Sendable {
 
     func boot() throws
     func shutdown() throws
+    /// Wipe its content and settings; it must already be shut down.
+    func erase() throws
 
     /// Subscribe to this simulator's frame stream. Each call returns
     /// a fresh pipeline; multiple parallel streams are supported.
@@ -219,5 +221,6 @@ extension Simulator {
 public enum SimulatorError: Error, Equatable {
     case bootFailed
     case shutdownFailed
+    case eraseFailed
     case notFound(udid: String)
 }

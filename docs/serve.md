@@ -35,6 +35,7 @@ The server trusts only loopback `Host` / `Origin` values, so a request through a
 | `GET` | `/devices.json` | `{devices}`: every device of every family, its kind (platform, reality, model, OS), state, abilities and, when it has more to say, a `status` (a Mac display's `Asleep`, `Locked`); what the list page reads | |
 | `GET` | `/devices/:udid` | focus-mode page, for any device (`/simulators/:udid` serves it too) | [baguette-sdk](features/baguette-sdk/README.md) |
 | `POST` | `/devices/:udid/boot`, `/shutdown` *any device* | boot / shut down | [boot](features/boot/README.md) |
+| `POST` | `/devices/:udid/erase` *simulator, emulator* | shut down and wipe apps, data, media, settings and snapshots; clears its staged camera source; left off | [boot](features/boot/README.md) |
 | `POST` | `/devices/:udid/orientation?value=` *any device* | `portrait`, `landscape-left`, `landscape-right`, `portrait-upside-down`; `504` when an iPhone Duo change is unconfirmed | [hinge](features/hinge/README.md#rotation) |
 | `POST` | `/devices/:udid/input` *any device* | one gesture envelope → its ack | [wire.md](wire.md) |
 | `GET` | `/devices/:udid/describe-ui.json?x=&y=` *any device* | accessibility tree; `x`+`y` hit-tests a point | [accessibility](features/accessibility/README.md) |

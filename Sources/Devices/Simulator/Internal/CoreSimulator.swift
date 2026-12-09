@@ -90,6 +90,19 @@ final class CoreSimulator: Simulator, @unchecked Sendable {
         }
     }
 
+    func erase() throws {
+        guard let device = host.resolveDevice(udid: udid) else {
+            throw SimulatorError.notFound(udid: udid)
+        }
+        let sel = NSSelectorFromString("eraseContentsAndSettingsWithError:")
+        guard device.responds(to: sel) else { throw SimulatorError.eraseFailed }
+        var err: NSError?
+        guard invokeBoolWithError(device, sel, &err) else {
+            if let err { logErr("eraseContentsAndSettingsWithError failed: \(err)") }
+            throw SimulatorError.eraseFailed
+        }
+    }
+
     /// The device's own plane, bound before use.
     ///
     /// These used to open an unbound `SimulatorKitScreen` (largest
