@@ -14,27 +14,37 @@ struct EmulatorPower: Power {
     static let wiped = ["userdata-qemu.img", "userdata-qemu.img.qcow2", "cache.img", "cache.img.qcow2", "snapshots"]
 
     let avd: String
-    /// adb's serial while it runs; nil when it is off.
-    let serial: String?
     let emulator: URL
     let adb: AndroidTool
     var folder: URL
     /// How long a stopped emulator may take to let go of its AVD.
     var stopWait: Duration = .seconds(30)
+    /// The emulators running now. Read at each call: the device list this
+    /// power came from may be seconds old, from before a boot or a crash.
+    var running: @Sendable () -> [RunningEmulator] = { RunningEmulator.all() }
     var launch: @Sendable (URL, [String]) throws -> Void = { try DetachedLaunch.run($0, $1) }
+
+    /// adb's serial for this AVD while it runs; nil when it is off.
+    private var serial: String? { running().first { $0.avd == avd }?.serial }
 
     func turnOn() throws {
         try launch(emulator, ["-avd", avd, "-no-window", "-no-audio"])
     }
 
-    func turnOff() throws {
+    /// A console that refuses is no failure when nothing holds the AVD: the
+    /// emulator died and left its discovery file behind.
+    func turnOff() throws { try turnOff(serial) }
+
+    private func turnOff(_ serial: String?) throws {
         guard let serial else { return }
-        _ = try adb.runAndWait(["-s", serial, "emu", "kill"])
+        do { _ = try adb.runAndWait(["-s", serial, "emu", "kill"]) }
+        catch where !holdsLock() { return }
     }
 
     func erase() throws {
-        try turnOff()
-        try waitUntilReleased()
+        let told = serial
+        try turnOff(told)
+        try waitUntilReleased(told)
         let fm = FileManager.default
         for name in Self.wiped {
             let item = folder.appendingPathComponent(name)
@@ -45,11 +55,17 @@ struct EmulatorPower: Power {
     /// A running emulator holds an flock on `multiinstance.lock` in its AVD
     /// folder; wiping under it would corrupt the image it still writes to.
     /// The lock files themselves outlive it (even a clean exit leaves
-    /// `multiinstance.lock`), so only a lock still held means it runs.
-    private func waitUntilReleased() throws {
+    /// `multiinstance.lock`), so only a lock still held means it runs. One
+    /// still starting has no serial yet; it is told to stop once it has.
+    private func waitUntilReleased(_ told: String?) throws {
         let deadline = ContinuousClock.now.advanced(by: stopWait)
+        var stopped = told
         while holdsLock() {
             guard ContinuousClock.now < deadline else { throw EmulatorPowerError.stillRunning(avd: avd) }
+            if let serial, serial != stopped {
+                stopped = serial
+                _ = try? adb.runAndWait(["-s", serial, "emu", "kill"])
+            }
             Thread.sleep(forTimeInterval: 0.25)
         }
     }

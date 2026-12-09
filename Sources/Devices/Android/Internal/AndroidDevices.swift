@@ -101,8 +101,8 @@ struct AndroidDevice: Device {
     var abilities: Abilities {
         var abilities = Abilities(device: name)
         if let avd, let emulatorTool {
-            let (serial, adb) = (serial, adb)
-            abilities.register(.power) { EmulatorPower(avd: avd, serial: serial, emulator: emulatorTool, adb: adb,
+            let adb = adb
+            abilities.register(.power) { EmulatorPower(avd: avd, emulator: emulatorTool, adb: adb,
                                                        folder: AndroidSDKLocation.avdFolder(named: avd)) }
         }
         guard let emulator, let serial else { return abilities }

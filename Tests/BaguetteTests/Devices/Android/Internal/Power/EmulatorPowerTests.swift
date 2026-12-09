@@ -19,9 +19,11 @@ struct EmulatorPowerTests {
     private func power(serial: String?, _ fake: FakeDevicectl, _ launches: Launches,
                        folder: URL = URL(fileURLWithPath: "/avd/baguette_pixel.avd"),
                        stopWait: Duration = .seconds(30)) -> EmulatorPower {
-        EmulatorPower(avd: "baguette_pixel", serial: serial, emulator: Self.emulatorTool,
+        EmulatorPower(avd: "baguette_pixel", emulator: Self.emulatorTool,
                       adb: AndroidTool(executable: URL(fileURLWithPath: "/opt/homebrew/bin/adb"), makeSubprocess: fake.make),
                       folder: folder, stopWait: stopWait,
+                      running: { [RunningEmulator(serial: "emulator-5556", avd: "other_pixel", control: nil)]
+                          + (serial.map { [RunningEmulator(serial: $0, avd: "baguette_pixel", control: nil)] } ?? []) },
                       launch: { tool, arguments in launches.add([tool.path] + arguments) })
     }
 
@@ -85,6 +87,59 @@ struct EmulatorPowerTests {
 
         #expect(fake.arguments.isEmpty)
         #expect(try names(in: folder) == ["config.ini", "userdata.img"])
+    }
+
+    /// Holds the AVD as a running emulator does, until the returned file is closed.
+    private func hold(_ folder: URL) throws -> Int32 {
+        let lock = folder.appendingPathComponent("multiinstance.lock")
+        try Data().write(to: lock)
+        let held = open(lock.path, O_RDONLY)
+        #expect(flock(held, LOCK_EX | LOCK_NB) == 0)
+        return held
+    }
+
+    @Test func `should erase an emulator that died without being told to stop`() throws {
+        let fake = FakeDevicectl()
+        fake.status = 1
+        let folder = try usedAVD()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Data().write(to: folder.appendingPathComponent("multiinstance.lock"))
+
+        try power(serial: "emulator-5554", fake, Launches(), folder: folder, stopWait: .milliseconds(50)).erase()
+
+        #expect(try names(in: folder) == ["config.ini", "userdata.img", "multiinstance.lock"])
+    }
+
+    @Test func `should fail to turn off an emulator that refuses to stop when it still holds its AVD`() throws {
+        let fake = FakeDevicectl()
+        fake.status = 1
+        let folder = try usedAVD()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let held = try hold(folder)
+        defer { close(held) }
+
+        #expect(throws: (any Error).self) {
+            try power(serial: "emulator-5554", fake, Launches(), folder: folder).turnOff()
+        }
+    }
+
+    @Test func `should stop and erase an emulator that was still starting when erased`() throws {
+        let fake = FakeDevicectl()
+        let folder = try usedAVD()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let held = try hold(folder)
+        fake.afterRun = { _ in close(held) }
+        let calls = Launches()
+        var power = power(serial: nil, fake, Launches(), folder: folder, stopWait: .seconds(5))
+        power.running = {
+            calls.add([])
+            return calls.all.count < 3 ? [] : [RunningEmulator(serial: "emulator-5554", avd: "baguette_pixel", control: nil)]
+        }
+
+        try power.erase()
+
+        #expect(fake.arguments == [["-s", "emulator-5554", "emu", "kill"]])
+        #expect(try names(in: folder) == ["config.ini", "userdata.img", "multiinstance.lock"])
     }
 
     @Test func `should erase an emulator whose lock files outlived it`() throws {
