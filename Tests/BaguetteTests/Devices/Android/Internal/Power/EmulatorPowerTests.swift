@@ -87,10 +87,25 @@ struct EmulatorPowerTests {
         #expect(try names(in: folder) == ["config.ini", "userdata.img"])
     }
 
+    @Test func `should erase an emulator whose lock files outlived it`() throws {
+        let folder = try usedAVD()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Data().write(to: folder.appendingPathComponent("multiinstance.lock"))
+        try Data().write(to: folder.appendingPathComponent("hardware-qemu.ini.lock"))
+
+        try power(serial: nil, FakeDevicectl(), Launches(), folder: folder, stopWait: .milliseconds(50)).erase()
+
+        #expect(!(try names(in: folder).contains("userdata-qemu.img")))
+    }
+
     @Test func `should refuse to erase an emulator that is still running when it was told to stop`() throws {
         let folder = try usedAVD()
         defer { try? FileManager.default.removeItem(at: folder) }
-        try Data().write(to: folder.appendingPathComponent("hardware-qemu.ini.lock"))
+        let lock = folder.appendingPathComponent("multiinstance.lock")
+        try Data().write(to: lock)
+        let held = open(lock.path, O_RDONLY)
+        defer { close(held) }
+        #expect(flock(held, LOCK_EX | LOCK_NB) == 0)
 
         #expect(throws: EmulatorPowerError.stillRunning(avd: "baguette_pixel")) {
             try power(serial: "emulator-5554", FakeDevicectl(), Launches(), folder: folder, stopWait: .milliseconds(50)).erase()

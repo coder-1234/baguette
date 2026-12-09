@@ -42,8 +42,10 @@ struct EmulatorPower: Power {
         }
     }
 
-    /// A running emulator holds `*.lock` files in its AVD folder; wiping
-    /// under it would corrupt the image it still writes to.
+    /// A running emulator holds an flock on `multiinstance.lock` in its AVD
+    /// folder; wiping under it would corrupt the image it still writes to.
+    /// The lock files themselves outlive it (even a clean exit leaves
+    /// `multiinstance.lock`), so only a lock still held means it runs.
     private func waitUntilReleased() throws {
         let deadline = ContinuousClock.now.advanced(by: stopWait)
         while holdsLock() {
@@ -54,7 +56,16 @@ struct EmulatorPower: Power {
 
     private func holdsLock() -> Bool {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        return names.contains { $0.hasSuffix(".lock") }
+        return names.filter { $0.hasSuffix(".lock") }.contains { isHeld(folder.appendingPathComponent($0)) }
+    }
+
+    private func isHeld(_ file: URL) -> Bool {
+        let fd = open(file.path, O_RDONLY)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else { return true }
+        flock(fd, LOCK_UN)
+        return false
     }
 }
 
