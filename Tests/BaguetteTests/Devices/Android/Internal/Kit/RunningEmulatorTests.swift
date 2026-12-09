@@ -35,7 +35,22 @@ struct RunningEmulatorTests {
         try "port.serial=5556\n".write(to: folder.appendingPathComponent("pid_1.ini"), atomically: true, encoding: .utf8)
         try "not an emulator".write(to: folder.appendingPathComponent("notes.txt"), atomically: true, encoding: .utf8)
 
-        #expect(RunningEmulator.all(in: folder).map(\.serial) == ["emulator-5556", "emulator-5554"])
+        #expect(RunningEmulator.all(in: folder, alive: { _ in true }).map(\.serial) == ["emulator-5556", "emulator-5554"])
+    }
+
+    @Test func `should not find an emulator that died and left its discovery file behind`() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("running-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Self.ini.write(to: folder.appendingPathComponent("pid_95363.ini"), atomically: true, encoding: .utf8)
+        try "port.serial=5556\n".write(to: folder.appendingPathComponent("pid_1.ini"), atomically: true, encoding: .utf8)
+
+        #expect(RunningEmulator.all(in: folder, alive: { $0 == 1 }).map(\.serial) == ["emulator-5556"])
+    }
+
+    @Test func `should know a process is alive only while it runs`() {
+        #expect(RunningEmulator.isAlive(getpid()))
+        #expect(!RunningEmulator.isAlive(99_999_999))
     }
 
     @Test func `should find no emulators running when the folder isn't there`() {

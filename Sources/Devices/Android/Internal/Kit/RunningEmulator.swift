@@ -42,12 +42,26 @@ struct RunningEmulator: Equatable, Sendable {
     static let folder = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Caches/TemporaryItems/avd/running")
 
-    /// Every emulator running now, from the discovery
-    /// files in `folder`.
-    static func all(in folder: URL = folder) -> [RunningEmulator] {
+    /// Every emulator running now, from the discovery files in `folder`.
+    /// An emulator killed outright leaves its `pid_<pid>.ini` behind until
+    /// the next one starts, so a file whose process is gone isn't one.
+    static func all(in folder: URL = folder,
+                    alive: (Int32) -> Bool = isAlive) -> [RunningEmulator] {
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
         return files.filter { $0.pathExtension == "ini" }
+            .filter { file in pid(of: file).map(alive) ?? true }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
             .compactMap { (try? String(contentsOf: $0, encoding: .utf8)).flatMap(RunningEmulator.init(ini:)) }
+    }
+
+    private static func pid(of file: URL) -> Int32? {
+        let name = file.deletingPathExtension().lastPathComponent
+        guard name.hasPrefix("pid_") else { return nil }
+        return Int32(name.dropFirst(4))
+    }
+
+    /// Whether a process with this id runs (one of another user's counts).
+    static func isAlive(_ pid: Int32) -> Bool {
+        kill(pid, 0) == 0 || errno == EPERM
     }
 }
