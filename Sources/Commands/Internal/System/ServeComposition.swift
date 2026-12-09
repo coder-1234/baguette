@@ -7,6 +7,12 @@ extension ServeCommand {
     /// The server over this host's own devices, chrome, 3D models and
     /// companion phones, bound to `--host`:`--port` until it stops.
     func serve(plugins: any Plugins) async throws {
+        // Held for the life of the process: a second server on this Mac
+        // fails to take it and leaves the first one's staged files alone.
+        // Cleared before `Server` makes this run's own plugin-runs folder.
+        let lock = Self.holdScratchLock()
+        if lock != nil { ServerScratch().clear() }
+        defer { if let lock { close(lock) } }
         let models = try LiveDeviceModels(rootURLs: DeviceModelRoots.standard())
         let simulators = CoreSimulators(deviceSetPath: deviceSet)
         // A camera owner whose disarm failed is released only once the
@@ -58,5 +64,13 @@ extension ServeCommand {
         )
         Self.announce(plugins)
         try await server.run()
+    }
+
+    private static func holdScratchLock() -> Int32? {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent("baguette-serve.lock").path
+        let fd = open(path, O_CREAT | O_RDWR, 0o600)
+        guard fd >= 0 else { return nil }
+        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else { close(fd); return nil }
+        return fd
     }
 }
