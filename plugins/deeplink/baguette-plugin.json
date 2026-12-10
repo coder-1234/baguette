@@ -4,6 +4,7 @@
   "apiVersion": 1,
   "description": "Open deep links on the focused simulator, and list the URL schemes its apps answer to",
   "icon": "link",
+  "platforms": ["ios", "watchos", "tvos", "visionos"],
   "capabilities": ["open-url"],
   "contributes": {
     "commands": [

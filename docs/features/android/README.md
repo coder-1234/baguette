@@ -73,8 +73,10 @@ $ baguette describe-ui --udid baguette_pixel
 - **The `--udid` is the AVD name, always.** adb's serial (`emulator-5554`)
   changes between boots; baguette maps it. Once running, the list shows the
   model's name (`sdk gphone64 arm64`), not the AVD's.
-- **Not yet:** accessibility (`describe-ui`, `tap --label`), apps, orientation,
-  location, clipboard and logs. Each is planned ([design.md](design.md#whats-left)).
+- **Works:** APK install (`/apps`, drag an `.apk` onto the page, or the
+  `android-install` plugin) and logs (`adb logcat` through the logs panel).
+- **Not yet:** accessibility (`describe-ui`, `tap --label`), app launch/list,
+  orientation, location and clipboard. Each is planned ([design.md](design.md#whats-left)).
 - **`baguette input` refuses an emulator** for now: it asks for a pasteboard up
   front. Use the one-shot commands, or the page's WebSocket.
 - **An emulator started without gRPC** (`-port`, or an old emulator) has no

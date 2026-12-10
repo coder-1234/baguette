@@ -4,6 +4,7 @@
   "apiVersion": 1,
   "description": "Download a ZIP or IPA from an approved URL for simulator installation",
   "icon": "globe",
+  "platforms": ["ios", "watchos", "tvos", "visionos"],
   "capabilities": ["apps"],
   "contributes": {
     "commands": [

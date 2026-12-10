@@ -127,10 +127,10 @@ As of 2026-11-19 (PR #141). There's no real Android phone to test against; every
 **Slice 3 — the rest, emulators first** (each also reaches a phone through adb or the scrcpy server):
 
 - [ ] Accessibility: uiautomator's dump as `AXNode`s, by the class-to-role table (Decision 3).
-- [ ] Apps: install, launch, terminate, list (`adb install`, `am start`, `am force-stop`, `pm list`).
+- [ ] Apps: install, launch, terminate, list (`adb install`, `am start`, `am force-stop`, `pm list`). Install is done (`/apps`, `android-install` plugin).
 - [ ] Location: the control API's `setGps` (emulators); a phone has no simulated GPS without a mock-location app.
 - [ ] Clipboard: the control API's `setClipboard` / `getClipboard` (emulators).
-- [ ] Logs: `adb logcat`.
+- [x] Logs: `adb logcat`.
 - [ ] Orientation: the control API's `setPhysicalModel` (emulators).
 
 **Smaller**

@@ -46,6 +46,14 @@ def excerpt(text, limit):
     return data[:head].decode("utf-8", errors="ignore") + marker + (data[-tail:].decode("utf-8", errors="ignore") if tail else "")
 
 
+def scrub_paths(text):
+    """Hide host filesystem layout (home, run workspace, temp dirs) from run output."""
+    for value, marker in ((os.environ.get("BAGUETTE_RUN_DIR"), "<workspace>"), (os.path.expanduser("~"), "~")):
+        if value and value != "/":
+            text = text.replace(value, marker)
+    return re.sub(r"/(?:private/)?(?:var/folders|tmp)/[^\s\"':]+", "<tmp>", text)
+
+
 def redact(text, secrets):
     values = sorted({value for value in secrets if isinstance(value, str) and value}, key=len, reverse=True)
     if values:
@@ -54,6 +62,7 @@ def redact(text, secrets):
     text = re.sub(r"(?im)((?:authorization|proxy-authorization|private-token|job-token)\s*:\s*)[^\r\n]+",
                   r"\1[REDACTED]", text)
     text = re.sub(r"(?i)(https?://)[^\s/@]+@", r"\1[REDACTED]@", text)
+    text = scrub_paths(text)
     # Strip all query values, including unfamiliar signed-URL parameter names.
     return re.sub(r"([?&][^\s=&#]+)=([^\s&#\"']*)", r"\1=[REDACTED]", text)
 

@@ -42,7 +42,11 @@ def redact(text, env):
     text = re.sub(r"(?i)(\b(?:[\w-]*token|password|secret|api[_-]?key)\s*[=:]\s*)[^\s&\"']+",
                   r"\1[REDACTED]", text)
     text = re.sub(r"(?i)(https?://)[^\s/@]+@", r"\1[REDACTED]@", text)
-    return text
+    # Hide host filesystem layout (home, run workspace, temp dirs).
+    for value, marker in ((env.get("BAGUETTE_RUN_DIR"), "<workspace>"), (os.path.expanduser("~"), "~")):
+        if value and value != "/":
+            text = text.replace(value, marker)
+    return re.sub(r"/(?:private/)?(?:var/folders|tmp)/[^\s\"':]+", "<tmp>", text)
 
 
 def excerpt(text, limit):
@@ -75,14 +79,11 @@ def failure(message, error, env, context=None):
 
 def diagnostic_context(request, config, env):
     # Deliberately allowlist context: never dump the request or the environment.
-    context = {"workspace": env.get("BAGUETTE_RUN_DIR"),
-               "configPath": str(ROOT / "config.json"),
-               "PATH": env.get("PATH", os.defpath),
-               "GITLAB_HOST": env.get("GITLAB_HOST"),
+    context = {"GITLAB_HOST": env.get("GITLAB_HOST"),
                "GITLAB_TOKEN": "present" if env.get("GITLAB_TOKEN") else "missing"}
     if isinstance(config, dict):
         context.update({key: config.get(key, default) for key, default in (
-            ("host", None), ("projectIds", None), ("appPath", None),
+            ("host", None), ("projectIds", None),
             ("maxArchiveBytes", ARCHIVE_LIMIT), ("maxExpandedBytes", EXPANDED_LIMIT), ("maxEntries", 50000))})
     if isinstance(request, dict) and isinstance(request.get("args"), dict):
         context.update({key: request["args"].get(key) for key in ("projectId", "jobId")})

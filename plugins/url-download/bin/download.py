@@ -50,7 +50,8 @@ def invocation_secrets(request, env):
 
 
 def context_for(request, config, env):
-    context = {"workspace": env.get("BAGUETTE_RUN_DIR"), "configPath": str(ROOT / "config.json")}
+    # No host paths: the workspace and config location are host internals.
+    context = {}
     if isinstance(request, dict) and isinstance(request.get("args"), dict):
         context["downloadURL"] = request["args"].get("url")
         headers = request["args"].get("headers")
@@ -59,7 +60,7 @@ def context_for(request, config, env):
     if isinstance(config, dict):
         context.update({key: config.get(key) for key in (
             "allowedHosts", "allowHTTP", "maxArchiveBytes", "maxExpandedBytes", "maxEntries",
-            "requestTimeoutSeconds", "maxRedirects", "appPath")})
+            "requestTimeoutSeconds", "maxRedirects")})
     return context
 
 

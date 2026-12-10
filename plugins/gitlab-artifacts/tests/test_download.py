@@ -91,8 +91,9 @@ class DownloadTests(unittest.TestCase):
             result = download.run(self.request, self.config, self.env)
         self.assert_failure(result)
         for detail in ("GitLab artifact download failed", "FileNotFoundError", "glab", "/missing/bin",
-                       "projects/123/jobs/456/artifacts", "Traceback", str(self.workspace)):
+                       "projects/123/jobs/456/artifacts", "Traceback", "<workspace>"):
             self.assertIn(detail, result["message"])
+        self.assertNotIn(str(self.workspace), result["message"])
 
     def test_should_explain_an_executable_that_cannot_be_started(self):
         with mock.patch.object(download.subprocess, "Popen", side_effect=PermissionError(13, "Permission denied", "glab")):
@@ -190,7 +191,8 @@ class DownloadTests(unittest.TestCase):
         self.assert_failure(result)
         self.assertIn("FileNotFoundError", result["message"])
         self.assertIn("glab", result["message"])
-        self.assertIn(self.env["PATH"], result["message"])
+        self.assertIn("<workspace>/missing-bin", result["message"])
+        self.assertNotIn(str(self.workspace), result["message"])
 
     def test_should_report_each_progress_phase(self):
         with mock.patch.object(download, "atomic_json", wraps=download.atomic_json) as write:
