@@ -77,7 +77,8 @@ struct AndroidDevice: Device {
         id = DeviceID(emulator?.avd ?? entry.serial)
         name = entry.name
         state = entry.state
-        kind = DeviceKind(platform: .android, reality: entry.reality, model: entry.model)
+        kind = DeviceKind(platform: .android, reality: entry.reality, model: entry.model,
+                          os: (emulator?.avd).flatMap(AVDImage.os(ofAVD:)))
         avd = emulator?.avd
         serial = entry.serial
         self.emulator = emulator
@@ -90,7 +91,7 @@ struct AndroidDevice: Device {
         id = DeviceID(avd)
         name = avd
         state = .off
-        kind = DeviceKind(platform: .android, reality: .emulated, model: avd)
+        kind = DeviceKind(platform: .android, reality: .emulated, model: avd, os: AVDImage.os(ofAVD: avd))
         self.avd = avd
         serial = nil
         emulator = nil
