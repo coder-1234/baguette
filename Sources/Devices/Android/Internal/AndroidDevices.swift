@@ -124,6 +124,7 @@ struct AndroidDevice: Device {
         abilities.register(.typing) { keys }
         abilities.register(.logs) { AndroidLogStream(serial: serial, adb: adb) }
         abilities.register(.packages) { AdbPackages(serial: serial, adb: adb) }
+        abilities.register(.shell) { SubprocessShell.android(serial: serial, adb: adb.executable) }
         return abilities
     }
 }

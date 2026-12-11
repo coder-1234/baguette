@@ -226,6 +226,7 @@ struct Server: Sendable {
         registerHingeRoutes(on: router, rejectUntrustedBrowser: rejectUntrustedBrowser)
         registerCompanionScreenRoutes(on: router, rejectUntrustedBrowser: rejectUntrustedBrowser)
         registerDeepLinkRoutes(on: router, rejectUntrustedBrowser: rejectUntrustedBrowser)
+        registerShellRoutes(on: router, rejectUntrustedBrowser: rejectUntrustedBrowser)
         registerNotifyRoutes(on: router, rejectUntrustedBrowser: rejectUntrustedBrowser)
         registerHostRoutes(on: router, rejectUntrustedBrowser: rejectUntrustedBrowser)
         registerDefaultsRoutes(on: router, rejectUntrustedBrowser: rejectUntrustedBrowser)
@@ -1765,6 +1766,7 @@ struct Server: Sendable {
         }
         let pasteboard = try? device.require(.pasteboard)
         let accessibility = try? device.require(.accessibility)
+        let shell = try? device.require(.shell)
         let screenInput = input ?? Abilities(device: device.name)
         let dispatcher = GestureDispatcher(input: screenInput)
         // Atomic frames: a render or encode failure ends the stream with
@@ -1887,6 +1889,9 @@ struct Server: Sendable {
                     ))
                     continue
                 }
+                if let shell, Self.handleShell(line: line, shell: shell, outbound: outbound) {
+                    continue
+                }
                 if let accessibility, await handleDescribeUI(line: line, accessibility: accessibility, outbound: outbound) {
                     continue
                 }
@@ -2007,6 +2012,7 @@ struct Server: Sendable {
         let input = bound.input ?? Abilities(device: device.name)
         let pasteboard = try? device.require(.pasteboard)
         let accessibility = try? device.require(.accessibility)
+        let shell = try? device.require(.shell)
         let dispatcher = GestureDispatcher(input: input)
 
         do {
@@ -2039,6 +2045,9 @@ struct Server: Sendable {
             for try await frame in inbound {
                 guard frame.opcode == .text else { continue }
                 let line = String(buffer: frame.data)
+                if let shell, Self.handleShell(line: line, shell: shell, outbound: outbound) {
+                    continue
+                }
                 if let accessibility, await handleDescribeUI(
                     line: line, accessibility: accessibility, outbound: outbound
                 ) {
@@ -2080,6 +2089,18 @@ struct Server: Sendable {
     /// or rejected with an error JSON), `false` for any other
     /// shape so the caller falls through to the gesture / reconfig
     /// pipeline.
+    /// A `shell` line runs off the read loop, so a slow command never holds
+    /// up the gestures behind it; its `shell_result` comes when it's done.
+    static func handleShell(line: String, shell: any Shell, outbound: WebSocketOutboundWriter) -> Bool {
+        guard line.contains("\"shell\""), ShellDispatch.isShell(line) else { return false }
+        Task {
+            if let frame = await ShellDispatch.dispatch(line: line, shell: shell).resultFrame {
+                try? await outbound.write(.text(frame))
+            }
+        }
+        return true
+    }
+
     static func handleDescribeUI(
         line: String,
         accessibility ax: @autoclosure () -> any Accessibility,

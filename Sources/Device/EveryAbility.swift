@@ -79,6 +79,10 @@ public extension Ability where Role == any Packages {
     static var packages: Self { .init(name: "packages") }
 }
 
+public extension Ability where Role == any Shell {
+    static var shell: Self { .init(name: "shell", needsReady: true) }
+}
+
 public extension Ability where Role == any Defaults {
     static var defaults: Self { .init(name: "defaults") }
 }

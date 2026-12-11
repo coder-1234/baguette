@@ -60,6 +60,7 @@ The server trusts only loopback `Host` / `Origin` values, so a request through a
 | `POST` | `/devices/:udid/files`, `/apps`, `/media` *any device* | upload: by extension, app install, Photos | [file-upload](features/file-upload/README.md) |
 | `POST` | `/devices/:udid/camera-source?name=` *any device* | stage an image / video for the camera | [camera](features/camera/README.md) |
 | `POST` | `/devices/:udid/openurl?url=` *any device* | open a deep link | [deep-links](features/deep-links/README.md) |
+| `POST` | `/devices/:udid/shell` *simulator, Android* | run a device shell command: body `{"cmd":[…] \| "…","id"?}` → `shell_result` JSON (403 refused, 500 failed). Android: `adb -s <serial> shell …` minus a denylist; simulator: allowlisted `simctl` subcommands. 30 s, 1 MiB | [wire](wire.md) |
 | `GET` | `/devices/:udid/schemes.json?q=` *any device* | URL schemes the device's apps registered | [deep-links](features/deep-links/README.md) |
 | `POST` | `/devices/:udid/notify?bundleId=` *any device* | deliver a remote notification (body: the payload) | [notifications](features/notifications/README.md) |
 | `WS` | `/devices/:udid/stream?format=mjpeg\|avcc` *any device* | live frames + gestures + stream control (`display=carplay`, `panel=`; `codec=h265\|auto` sends `avcc` in HEVC when this Mac encodes it, H.264 otherwise); a phone running the companion app streams its own video instead | [below](#one-websocket-per-stream) |

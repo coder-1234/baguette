@@ -75,6 +75,7 @@ struct SimulatorDevice: Device {
         abilities.register(.camera) { sim.camera() }
         abilities.register(.pasteboard) { sim.pasteboard() }
         abilities.register(.apps) { sim.apps() }
+        abilities.register(.shell) { SubprocessShell.simulator(udid: sim.udid, deviceSetPath: sim.deviceSetPath) }
         abilities.register(.notify) { sim.notify() }
         abilities.register(.defaults) { sim.defaults() }
         abilities.register(.photos) { sim.photos() }

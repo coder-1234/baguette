@@ -72,13 +72,13 @@ struct AndroidDevicesTests {
         #expect(devices(fake).all.isEmpty)
     }
 
-    @Test func `should give an emulator with a control API its power, screen, every input role, its logs and its packages`() {
+    @Test func `should give an emulator with a control API its power, screen, every input role, its logs, its packages and its shell`() {
         let fake = FakeDevicectl()
         fake.output = Self.listing
 
         let emulator = devices(fake, running: [Self.pixel]).all.first
 
-        #expect(emulator?.abilities.names == ["power", "screen", "touch", "buttons", "key", "scroll", "type", "logs", "packages"])
+        #expect(emulator?.abilities.names == ["power", "screen", "touch", "buttons", "key", "scroll", "type", "logs", "packages", "shell"])
     }
 
     @Test func `should list an emulator started without a control API once, by its AVD, driven through adb alone`() {
@@ -89,7 +89,7 @@ struct AndroidDevicesTests {
         let all = devices(fake, running: [noControl], installed: ["baguette_pixel"]).all
 
         #expect(all.map(\.id) == ["baguette_pixel", "37201FDJH004VE"])
-        #expect(all.first?.abilities.names == ["power", "buttons", "key", "type", "logs", "packages"])
+        #expect(all.first?.abilities.names == ["power", "buttons", "key", "type", "logs", "packages", "shell"])
     }
 
     @Test func `should name a running emulator by its AVD, the same across boots`() throws {
