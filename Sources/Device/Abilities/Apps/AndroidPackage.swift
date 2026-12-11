@@ -8,9 +8,13 @@ import Foundation
 /// checks `isArchive` against the staged bytes, then runs adb.
 public struct AndroidPackage: Equatable, Sendable {
     public let path: URL
+    /// Grant every runtime permission the manifest asks for (`-g`), as
+    /// plugin installs of CI builds do so tests skip permission prompts.
+    public let grantsPermissions: Bool
 
-    public init(path: URL) {
+    public init(path: URL, grantsPermissions: Bool = false) {
         self.path = path
+        self.grantsPermissions = grantsPermissions
     }
 
     public static func at(_ path: URL) -> AndroidPackage? {
@@ -21,7 +25,7 @@ public struct AndroidPackage: Equatable, Sendable {
     /// `-r` installs over a copy already there, as a rebuilt app is
     /// dropped again and again.
     public func installArguments(serial: String) -> [String] {
-        ["-s", serial, "install", "-r", path.path]
+        ["-s", serial, "install", "-r"] + (grantsPermissions ? ["-g"] : []) + [path.path]
     }
 
     /// Whether the bytes open as a zip (`PK\3\4`), as every APK does —

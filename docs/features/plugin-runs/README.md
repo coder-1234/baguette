@@ -135,7 +135,8 @@ Add `background` to a contributed command alongside its existing `run` argv:
 The default preparation timeout is 3,600 seconds; valid values are 1...86,400.
 Environment names must be identifiers and cannot be `PATH` or `BAGUETTE_*`.
 The process cwd is the plugin directory. The host supplies `BAGUETTE_RUN_DIR`,
-`BAGUETTE_URL`, `BAGUETTE_TOKEN` and, when targeted, `BAGUETTE_UDID`. Stdin is
+`BAGUETTE_URL`, `BAGUETTE_TOKEN` and, when targeted, `BAGUETTE_UDID` and
+`BAGUETTE_PLATFORM` (`ios`, `android`, ...). Stdin is
 one JSON context with `version: 1`, `command`, `url`, `token`, `workspace`,
 optional `udid` and optional `args`. The per-run capability grant is revoked
 when preparation ends. Stdout and stderr are discarded, not status channels.
@@ -151,8 +152,14 @@ A generic non-app run succeeds with `{ "ok": true }`; app-capable runs require o
 Output is supported
 only for plugins declaring `apps` and started with a target `udid`; it must be
 `kind: "simulator-app"` with an existing `.app` directory or regular `.ipa` file
-at a workspace-relative path. Absolute/dot/traversal paths and escaping symlinks
-are refused; IPA symlinks are refused. Baguette installs the app, not the plugin.
+(iOS-family devices), or `kind: "android-package"` with a regular `.apk` file
+(Android emulators), at a workspace-relative path. Absolute/dot/traversal paths
+and escaping symlinks are refused; IPA and APK symlinks are refused. Baguette
+installs the app, not the plugin: simctl for `.app`/`.ipa`, and the same
+`adb install -r -g` path as `/apps` uploads for `.apk` (runtime permissions granted).
+The bundled `gitlab-artifacts` and `url-download` plugins choose the output kind
+from `BAGUETTE_PLATFORM`; `apkPath` in their `config.json` selects one APK when
+an artifact contains several.
 
 For a handled failure, atomically publish `{ "ok": false, "message": "..." }`
 with either exit 0 or nonzero; a valid failure message is preserved. Nonzero

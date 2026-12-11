@@ -92,6 +92,36 @@ def relative_parts(name):
     return parts
 
 
+def select_apk(path, workspace, apk_path, limit):
+    """The download itself when it is an APK; otherwise exactly one .apk (or the configured one) inside it."""
+    apk = workspace / "app.apk"
+    with zipfile.ZipFile(path, allowZip64=True) as archive:
+        entries = [entry for entry in archive.infolist() if not entry.is_dir()]
+        if any(entry.filename == "AndroidManifest.xml" for entry in entries):
+            path.replace(apk)
+            return apk
+        if apk_path is not None:
+            candidates = [entry for entry in entries if entry.filename == apk_path]
+        else:
+            candidates = [entry for entry in entries if entry.filename.lower().endswith(".apk")]
+        if len(candidates) != 1:
+            found = ", ".join(entry.filename for entry in candidates[:10]) or "none"
+            raise ValueError(f"Expected exactly one APK in the download (found: {found}); configure apkPath")
+        entry = candidates[0]
+        relative_parts(entry.filename)
+        if entry.flag_bits & 1 or entry.file_size > limit:
+            raise ValueError(f"Invalid APK entry: {entry.filename!r}; bytes: {entry.file_size}; limit: {limit}")
+        written = 0
+        with archive.open(entry) as source, apk.open("xb") as target:
+            while chunk := source.read(CHUNK_SIZE):
+                written += len(chunk)
+                if written > entry.file_size:
+                    raise ValueError(f"APK entry exceeds its declared size: {entry.filename!r}")
+                target.write(chunk)
+    path.unlink(missing_ok=True)
+    return apk
+
+
 def checked_entries(archive, limit, entry_limit):
     """Validate the entire directory before extraction or direct IPA handoff."""
     if len(archive.infolist()) > entry_limit:

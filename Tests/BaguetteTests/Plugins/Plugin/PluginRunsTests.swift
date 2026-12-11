@@ -93,11 +93,11 @@ struct PluginRunsTests {
                 workspaceLimitBytes: workspaceLimitBytes, subprocess: { child.subprocess })
         }
 
-        func start(udid: String? = "sim-1", apps: (any Apps)? = nil, command: String = "build:fetch",
-                   args: [String: Any] = ["ref": "main"]) async throws -> PluginRun {
+        func start(udid: String? = "sim-1", apps: (any Apps)? = nil, packages: (any Packages)? = nil,
+                   command: String = "build:fetch", args: [String: Any] = ["ref": "main"]) async throws -> PluginRun {
             try await runs.start(qualifiedCommand: command,
                 context: .init(serverURL: "http://localhost:8421", udid: udid, token: "session-secret", args: args),
-                plugins: plugins, grants: grants, apps: apps)
+                plugins: plugins, grants: grants, apps: apps, packages: packages)
         }
 
         func clean() async throws {
@@ -293,6 +293,59 @@ struct PluginRunsTests {
             withIntermediateDirectories: true)
         f.child.finish()
         #expect(try await Self.finished(f, run).state == .succeeded)
+        try await f.clean()
+    }
+
+    @Test func `should install a contained APK with granted permissions on an Android emulator`() async throws {
+        let f = try Fixture(answer: #"{"ok":true,"output":{"kind":"android-package","path":"app.apk"}}"#,
+            immediate: false, capabilities: [.apps])
+        let packages = MockPackages()
+        given(packages).install(.any).willProduce { package in
+            #expect(package.path.lastPathComponent == "app.apk")
+            #expect(package.grantsPermissions)
+            #expect(FileManager.default.fileExists(atPath: package.path.path))
+            #expect(f.grants.capabilities(for: f.child.environment["BAGUETTE_TOKEN"] ?? "missing") == nil)
+        }
+        let run = try await f.start(packages: packages)
+        try await Self.eventually { f.child.launched }
+        try Data("PK\u{3}\u{4}".utf8).write(to: try #require(f.child.workspace).appendingPathComponent("app.apk"))
+        f.child.finish()
+        #expect(try await Self.finished(f, run).state == .succeeded)
+        verify(packages).install(.any).called(1)
+        try await f.clean()
+    }
+
+    @Test func `should reject APK output that escapes, is missing or targets the wrong platform`() async throws {
+        for (path, withPackages) in [("/tmp/app.apk", true), ("../app.apk", true), ("Missing.apk", true),
+                                     ("app.zip", true), ("app.apk", false)] {
+            let f = try Fixture(answer: "{\"ok\":true,\"output\":{\"kind\":\"android-package\",\"path\":\"\(path)\"}}",
+                immediate: false, capabilities: [.apps])
+            let packages = MockPackages()
+            let apps = MockApps()
+            let run = try await withPackages ? f.start(packages: packages) : f.start(apps: apps)
+            try await Self.eventually { f.child.launched }
+            for name in ["app.apk", "app.zip"] {
+                try Data("PK".utf8).write(to: try #require(f.child.workspace).appendingPathComponent(name))
+            }
+            f.child.finish()
+            #expect(try await Self.finished(f, run).state == .failed)
+            verify(packages).install(.any).called(0)
+            try await f.clean()
+        }
+    }
+
+    @Test func `should report the device refusal when an APK install fails`() async throws {
+        let f = try Fixture(answer: #"{"ok":true,"output":{"kind":"android-package","path":"app.apk"}}"#,
+            immediate: false, capabilities: [.apps])
+        let packages = MockPackages()
+        given(packages).install(.any).willThrow(PackagesError.installFailed(message: "Failure [INSTALL_FAILED_OLDER_SDK]"))
+        let run = try await f.start(packages: packages)
+        try await Self.eventually { f.child.launched }
+        try Data("PK".utf8).write(to: try #require(f.child.workspace).appendingPathComponent("app.apk"))
+        f.child.finish()
+        let result = try await Self.finished(f, run)
+        #expect(result.state == .failed)
+        #expect(result.message == "Failure [INSTALL_FAILED_OLDER_SDK]")
         try await f.clean()
     }
 

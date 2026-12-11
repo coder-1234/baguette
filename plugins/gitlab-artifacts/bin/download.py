@@ -1,4 +1,8 @@
-"""Prepare a GitLab artifact; installation and workspace cleanup belong to Baguette."""
+"""Prepare a GitLab artifact; installation and workspace cleanup belong to Baguette.
+
+On iOS-family simulators the artifact yields a .app; on Android emulators
+(BAGUETTE_PLATFORM=android) it yields one .apk, which Baguette installs with adb.
+"""
 
 import json
 import os
@@ -195,6 +199,9 @@ def policy(request, config, env, workspace):
         parts = relative_parts(app_path)
         if not parts[-1].endswith(".app"):
             raise ValueError("Invalid configured app")
+    apk_path = config.get("apkPath")
+    if apk_path is not None and not relative_parts(apk_path)[-1].lower().endswith(".apk"):
+        raise ValueError("Configured apkPath must identify a .apk file")
     return host, project, job, archive_limit, expanded_limit, entry_limit, app_path
 
 
@@ -425,6 +432,36 @@ def select_app(destination, app_path):
     return apps[0]
 
 
+def select_apk(path, workspace, apk_path, limit):
+    """The artifact itself when it is an APK; otherwise exactly one .apk (or the configured one) inside it."""
+    apk = workspace / "app.apk"
+    with zipfile.ZipFile(path, allowZip64=True) as archive:
+        entries = [entry for entry in archive.infolist() if not entry.is_dir()]
+        if any(entry.filename == "AndroidManifest.xml" for entry in entries):
+            path.replace(apk)
+            return apk
+        if apk_path is not None:
+            candidates = [entry for entry in entries if entry.filename == apk_path]
+        else:
+            candidates = [entry for entry in entries if entry.filename.lower().endswith(".apk")]
+        if len(candidates) != 1:
+            found = ", ".join(entry.filename for entry in candidates[:10]) or "none"
+            raise ValueError(f"Expected exactly one APK in the artifact (found: {found}); configure apkPath")
+        entry = candidates[0]
+        relative_parts(entry.filename)
+        if entry.flag_bits & 1 or entry.file_size > limit:
+            raise ValueError(f"Invalid APK entry: {entry.filename!r}; bytes: {entry.file_size}; limit: {limit}")
+        written = 0
+        with archive.open(entry) as source, apk.open("xb") as target:
+            while chunk := source.read(CHUNK_SIZE):
+                written += len(chunk)
+                if written > entry.file_size:
+                    raise ValueError(f"APK entry exceeds its declared size: {entry.filename!r}")
+                target.write(chunk)
+    path.unlink(missing_ok=True)
+    return apk
+
+
 def run(request, config, env):
     message = FAILURE["message"]
     try:
@@ -439,11 +476,17 @@ def run(request, config, env):
                 raise ValueError(f"Unapproved project: resolved numeric project ID {project} is not in the host allowlist")
         message = "GitLab artifact download failed. Check credentials, job artifacts, download limits, and disk space."
         archive = download_archive(workspace, host, project, job, archive_limit, env)
-        message = "Artifact extraction failed. Check archive contents, extraction limits, and disk space."
-        extracted = extract_archive(archive, workspace, expanded_limit, entry_limit)
-        message = "No unique simulator app found. Configure appPath or provide exactly one top-level app."
-        app = select_app(extracted, app_path)
-        result = {"ok": True, "output": {"kind": "simulator-app", "path": app.relative_to(workspace).as_posix()}}
+        if env.get("BAGUETTE_PLATFORM") == "android":
+            message = "No unique APK found. Configure apkPath or provide exactly one APK in the artifact."
+            apk = select_apk(archive, workspace, config.get("apkPath"), expanded_limit)
+            output = {"kind": "android-package", "path": apk.relative_to(workspace).as_posix()}
+        else:
+            message = "Artifact extraction failed. Check archive contents, extraction limits, and disk space."
+            extracted = extract_archive(archive, workspace, expanded_limit, entry_limit)
+            message = "No unique simulator app found. Configure appPath or provide exactly one top-level app."
+            app = select_app(extracted, app_path)
+            output = {"kind": "simulator-app", "path": app.relative_to(workspace).as_posix()}
+        result = {"ok": True, "output": output}
         atomic_json(workspace / "progress.json", {"phase": "prepared"})
     except Exception as error:
         result = failure(message, error, env, diagnostic_context(request, config, env))

@@ -29,6 +29,12 @@ struct AndroidPackageTests {
             == ["-s", "emulator-5554", "install", "-r", "/tmp/up/app.apk"])
     }
 
+    @Test func `should grant runtime permissions when the install asks for them`() {
+        let package = AndroidPackage(path: URL(fileURLWithPath: "/tmp/up/app.apk"), grantsPermissions: true)
+        #expect(package.installArguments(serial: "emulator-5554")
+            == ["-s", "emulator-5554", "install", "-r", "-g", "/tmp/up/app.apk"])
+    }
+
     @Test func `should take bytes that open as a zip for a package`() {
         #expect(AndroidPackage.isArchive(Data([0x50, 0x4B, 0x03, 0x04, 0x14, 0x00])))
     }

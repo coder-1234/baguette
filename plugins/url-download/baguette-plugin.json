@@ -2,9 +2,9 @@
   "name": "url-download",
   "version": "1.0.0",
   "apiVersion": 1,
-  "description": "Download a ZIP or IPA from an approved URL for simulator installation",
+  "description": "Download a ZIP, IPA or APK from an approved URL for simulator or emulator installation",
   "icon": "globe",
-  "platforms": ["ios", "watchos", "tvos", "visionos"],
+  "platforms": ["ios", "watchos", "tvos", "visionos", "android"],
   "capabilities": ["apps"],
   "contributes": {
     "commands": [

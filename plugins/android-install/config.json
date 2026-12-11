@@ -1,6 +1,0 @@
-{
-  "_configuration": "Downloads reuse the sibling url-download and gitlab-artifacts plugins and their config.json policies (allowed hosts, project IDs, size limits). apkPath optionally selects one APK inside a ZIP artifact. adbPath defaults to $ANDROID_HOME/platform-tools/adb, then adb on PATH.",
-  "apkPath": null,
-  "adbPath": null,
-  "installTimeoutSeconds": 900
-}

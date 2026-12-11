@@ -16,7 +16,7 @@ actor PluginRuns {
             switch self {
             case .unknownCommand: "no installed plugin contributes this command"
             case .notBackground: "command is not background enabled"
-            case .appsUnavailable: "app installation requires a target device and its apps"
+            case .appsUnavailable: "app installation requires a target device that can install apps"
             case .simulatorBusy: "device already has an active background run"
             case .concurrencyLimit: "two background runs are already active"
             case .capacity: "background run status retention is full"
@@ -134,7 +134,8 @@ actor PluginRuns {
 
     func start(
         qualifiedCommand: String, context: PluginDispatch.Context,
-        plugins: any Plugins, grants: PluginGrants, apps: (any Apps)? = nil
+        plugins: any Plugins, grants: PluginGrants, apps: (any Apps)? = nil,
+        packages: (any Packages)? = nil
     ) throws -> PluginRun {
         guard !closing else { throw Failure.shuttingDown }
         guard !storageUnavailable else { throw Failure.storage }
@@ -142,7 +143,7 @@ actor PluginRuns {
             throw Failure.unknownCommand
         }
         guard let spec = command.background else { throw Failure.notBackground }
-        if plugin.manifest.capabilities.contains(.apps), apps == nil || context.udid == nil {
+        if plugin.manifest.capabilities.contains(.apps), apps == nil && packages == nil || context.udid == nil {
             throw Failure.appsUnavailable
         }
         if let udid = context.udid, jobs.keys.contains(where: { statuses[$0]?.udid == udid }) {
@@ -186,7 +187,7 @@ actor PluginRuns {
         job.task = Task {
             await self.execute(run.id, plugin: plugin, command: command,
                 environment: environmentCopy, stdin: stdin, token: token, grants: grants,
-                apps: apps, deadline: self.timeout ?? .seconds(spec.timeoutSeconds))
+                apps: apps, packages: packages, deadline: self.timeout ?? .seconds(spec.timeoutSeconds))
         }
         return run
     }
@@ -223,7 +224,8 @@ actor PluginRuns {
 
     private func execute(
         _ id: String, plugin: Plugin, command: PluginCommand, environment: [String: String],
-        stdin: Data, token: String, grants: PluginGrants, apps: (any Apps)?, deadline: Duration
+        stdin: Data, token: String, grants: PluginGrants, apps: (any Apps)?, packages: (any Packages)?,
+        deadline: Duration
     ) async {
         guard let job = jobs[id] else { return }
         var state: PluginRun.State = .succeeded
@@ -273,22 +275,38 @@ actor PluginRuns {
                         throw RunError("background command produced no app output")
                     }
                     if let output = result["output"] {
-                        guard plugin.manifest.capabilities.contains(.apps), let apps,
+                        guard plugin.manifest.capabilities.contains(.apps),
                               let output = output as? [String: Any],
-                              output["kind"] as? String == "simulator-app",
                               let path = output["path"] as? String else {
                             throw RunError("background command produced unauthorized or invalid app output")
                         }
-                        let app = try Self.app(path, workspace: job.workspace)
-                        job.installing = true
-                        statuses[id]?.phase = "installing"
-                        try await apps.install(AppBundle(path: app))
+                        switch output["kind"] as? String {
+                        case "simulator-app":
+                            guard let apps else {
+                                throw RunError("background command produced unauthorized or invalid app output")
+                            }
+                            let app = try Self.app(path, workspace: job.workspace)
+                            job.installing = true
+                            statuses[id]?.phase = "installing"
+                            try await apps.install(AppBundle(path: app))
+                        case "android-package":
+                            guard let packages else {
+                                throw RunError("background command produced unauthorized or invalid app output")
+                            }
+                            let apk = try Self.package(path, workspace: job.workspace)
+                            job.installing = true
+                            statuses[id]?.phase = "installing"
+                            try await packages.install(AndroidPackage(path: apk, grantsPermissions: true))
+                        default:
+                            throw RunError("background command produced unauthorized or invalid app output")
+                        }
                     }
                 }
             } catch {
                 state = .failed
                 message = job.processPending ? "background command failed to start"
                     : (error as? RunError)?.description ?? (error as? AppsError)?.description
+                        ?? (error as? PackagesError)?.description
                         ?? "background command result or app installation failed"
             }
         }
@@ -375,6 +393,19 @@ actor PluginRuns {
         let data = try handle.read(upToCount: 65537) ?? Data()
         guard data.count <= 65536 else { throw Failure.storage }
         return data
+    }
+
+    /// An APK the plugin left in its workspace: a regular file, never a
+    /// symlink out of it, so adb only ever reads what the run produced.
+    private static func package(_ path: String, workspace: URL) throws -> URL {
+        let components = path.components(separatedBy: "/")
+        guard !path.hasPrefix("/"), !components.contains(".."), !components.contains("."),
+              !components.contains(""), !path.contains("\0") else { throw Failure.storage }
+        let url = workspace.appendingPathComponent(path)
+        guard url.pathExtension.lowercased() == "apk", contains(url, in: workspace) else { throw Failure.storage }
+        var info = stat()
+        guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { throw Failure.storage }
+        return url.resolvingSymlinksInPath()
     }
 
     private static func app(_ path: String, workspace: URL) throws -> URL {

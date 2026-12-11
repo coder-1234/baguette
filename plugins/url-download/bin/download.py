@@ -1,4 +1,8 @@
-"""Prepare a URL download; the host owns installation, cancellation and cleanup."""
+"""Prepare a URL download; the host owns installation, cancellation and cleanup.
+
+On iOS-family simulators the download yields a .app or .ipa; on Android emulators
+(BAGUETTE_PLATFORM=android) it yields one .apk, which Baguette installs with adb.
+"""
 
 from email.message import Message
 import http.client
@@ -111,6 +115,9 @@ def policy(request, config, workspace):
     app_path = config.get("appPath")
     if app_path is not None and not artifact.relative_parts(app_path)[-1].endswith(".app"):
         raise ValueError("Configured appPath must identify a .app directory")
+    apk_path = config.get("apkPath")
+    if apk_path is not None and not artifact.relative_parts(apk_path)[-1].lower().endswith(".apk"):
+        raise ValueError("Configured apkPath must identify a .apk file")
     headers = args.get("headers", {})
     if not isinstance(headers, dict):
         raise ValueError("args.headers must be an object of header names to string values")
@@ -245,10 +252,16 @@ def run(request, config, env):
         url, headers, limits, app_path = policy(request, config, workspace)
         message = "URL artifact download failed."
         path, final_url, response_headers = download_archive(url, headers, config, limits, workspace, context, secrets)
-        message = "Artifact preparation failed. Check archive contents, limits, disk space and app selection."
-        app = prepare(path, final_url, response_headers, limits, app_path, workspace)
+        if env.get("BAGUETTE_PLATFORM") == "android":
+            message = "No unique APK found. Configure apkPath or download an APK or a ZIP with exactly one APK."
+            apk = artifact.select_apk(path, workspace, config.get("apkPath"), limits["maxExpandedBytes"])
+            output = {"kind": "android-package", "path": apk.relative_to(workspace).as_posix()}
+        else:
+            message = "Artifact preparation failed. Check archive contents, limits, disk space and app selection."
+            app = prepare(path, final_url, response_headers, limits, app_path, workspace)
+            output = {"kind": "simulator-app", "path": app.relative_to(workspace).as_posix()}
         artifact.atomic_json(workspace / "progress.json", {"phase": "prepared"})
-        result = {"ok": True, "output": {"kind": "simulator-app", "path": app.relative_to(workspace).as_posix()}}
+        result = {"ok": True, "output": output}
     except Exception as error:
         result = artifact.failure(message, error, context, secrets)
     artifact.atomic_json(workspace / "result.json", result)

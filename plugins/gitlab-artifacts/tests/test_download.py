@@ -450,6 +450,56 @@ class DownloadTests(unittest.TestCase):
         self.assertEqual(config["maxExpandedBytes"], 16 * 1024**3)
         self.assertEqual(config["maxEntries"], 50000)
 
+    def test_should_declare_android_alongside_simulator_platforms(self):
+        manifest = json.loads((ROOT / "baguette-plugin.json").read_text())
+        self.assertEqual(manifest["platforms"], ["ios", "watchos", "tvos", "visionos", "android"])
+        self.assertIsNone(json.loads((ROOT / "config.json").read_text())["apkPath"])
+
+    def test_should_prepare_the_single_apk_inside_an_artifact_on_android(self):
+        self.env["BAGUETTE_PLATFORM"] = "android"
+        data = self.archive([("build/outputs/app-debug.apk", b"PK\x03\x04apk", stat.S_IFREG | 0o644),
+                             ("build/outputs/mapping.txt", b"map", stat.S_IFREG | 0o644)])
+        result, _, _ = self.run_download(data=data)
+        self.assertEqual(result, {"ok": True, "output": {"kind": "android-package", "path": "app.apk"}})
+        self.assertEqual((self.workspace / "app.apk").read_bytes(), b"PK\x03\x04apk")
+        self.assertFalse((self.workspace / "artifacts.zip").exists())
+        self.assertFalse((self.workspace / "extracted").exists())
+
+    def test_should_use_an_artifact_that_is_itself_an_apk_on_android(self):
+        self.env["BAGUETTE_PLATFORM"] = "android"
+        data = self.archive([("AndroidManifest.xml", b"manifest", stat.S_IFREG | 0o644),
+                             ("classes.dex", b"dex", stat.S_IFREG | 0o644)])
+        result, _, _ = self.run_download(data=data)
+        self.assertEqual(result["output"], {"kind": "android-package", "path": "app.apk"})
+        self.assertEqual((self.workspace / "app.apk").read_bytes(), data)
+
+    def test_should_refuse_missing_or_ambiguous_apks_unless_apk_path_selects_one(self):
+        self.env["BAGUETTE_PLATFORM"] = "android"
+        two = [("a/app-debug.apk", b"one", stat.S_IFREG | 0o644), ("b/app-release.apk", b"two", stat.S_IFREG | 0o644)]
+        for entries in ([("readme.txt", b"x", stat.S_IFREG | 0o644)], two):
+            shutil.rmtree(self.workspace)
+            self.workspace.mkdir()
+            result, _, _ = self.run_download(data=self.archive(entries))
+            self.assert_failure(result)
+            self.assertIn("No unique APK found", result["message"])
+        shutil.rmtree(self.workspace)
+        self.workspace.mkdir()
+        self.config["apkPath"] = "b/app-release.apk"
+        result, _, _ = self.run_download(data=self.archive(two))
+        self.assertEqual(result["output"], {"kind": "android-package", "path": "app.apk"})
+        self.assertEqual((self.workspace / "app.apk").read_bytes(), b"two")
+
+    def test_should_refuse_an_apk_path_that_is_not_an_apk(self):
+        self.config["apkPath"] = "build/app.zip"
+        self.assert_failure(self.run_download()[0])
+
+    def test_should_refuse_an_apk_larger_than_the_expanded_limit(self):
+        self.env["BAGUETTE_PLATFORM"] = "android"
+        self.config["maxExpandedBytes"] = 4
+        result, _, _ = self.run_download(data=self.archive([("app.apk", b"too large", stat.S_IFREG | 0o644)]))
+        self.assert_failure(result)
+        self.assertFalse((self.workspace / "app.apk").exists())
+
     def test_should_prepare_apps_from_any_positive_project_when_explicitly_allowed(self):
         self.config["projectIds"] = "*"
         for project in (1, 301, "987654321"):

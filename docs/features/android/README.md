@@ -74,7 +74,8 @@ $ baguette describe-ui --udid baguette_pixel
   changes between boots; baguette maps it. Once running, the list shows the
   model's name (`sdk gphone64 arm64`), not the AVD's.
 - **Works:** APK install (`/apps`, drag an `.apk` onto the page, or the
-  `android-install` plugin) and logs (`adb logcat` through the logs panel).
+  `gitlab-artifacts` / `url-download` plugins, which hand the APK to the same
+  installer) and logs (`adb logcat` through the logs panel).
 - **Not yet:** accessibility (`describe-ui`, `tap --label`), app launch/list,
   orientation, location and clipboard. Each is planned ([design.md](design.md#whats-left)).
 - **`baguette input` refuses an emulator** for now: it asks for a pasteboard up

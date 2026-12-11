@@ -92,6 +92,32 @@ class DownloadTests(unittest.TestCase):
         for detail in details:
             self.assertIn(detail, result["message"])
 
+    def test_should_install_a_direct_apk_download_on_android(self):
+        self.env["BAGUETTE_PLATFORM"] = "android"
+        apk = self.archive(["AndroidManifest.xml", "classes.dex"])
+        self.route("/app.apk", apk)
+        self.request["args"]["url"] = self.base + "/app.apk"
+        result = self.run_download()
+        self.assertEqual(result, {"ok": True, "output": {"kind": "android-package", "path": "app.apk"}})
+        self.assertEqual((self.workspace / "app.apk").read_bytes(), apk)
+
+    def test_should_prepare_the_single_apk_inside_a_zip_on_android(self):
+        self.env["BAGUETTE_PLATFORM"] = "android"
+        self.route("/app.zip", self.archive(["outputs/app-debug.apk", "outputs/mapping.txt"]))
+        result = self.run_download()
+        self.assertEqual(result["output"], {"kind": "android-package", "path": "app.apk"})
+        self.assertEqual((self.workspace / "app.apk").read_bytes(), b"executable")
+
+    def test_should_refuse_ambiguous_apks_unless_apk_path_selects_one(self):
+        self.env["BAGUETTE_PLATFORM"] = "android"
+        self.route("/app.zip", self.archive(["a/one.apk", "b/two.apk"]))
+        self.assert_failure(self.run_download(), "No unique APK found", "a/one.apk", "b/two.apk")
+        for name in os.listdir(self.workspace):
+            path = self.workspace / name
+            shutil.rmtree(path) if path.is_dir() else path.unlink()
+        self.config["apkPath"] = "b/two.apk"
+        self.assertEqual(self.run_download()["output"], {"kind": "android-package", "path": "app.apk"})
+
     def test_should_prepare_a_zipped_app_and_preserve_executable_permissions(self):
         result = self.run_download()
         self.assertEqual(result, {"ok": True, "output": {"kind": "simulator-app", "path": "extracted/build/MyApp.app"}})

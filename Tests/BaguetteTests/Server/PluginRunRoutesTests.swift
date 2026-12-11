@@ -147,6 +147,23 @@ struct PluginRunRoutesTests {
         try await f.clean()
     }
 
+    @Test func `should install a background run's APK through the emulator's packages`() async throws {
+        let f = try PluginRunsTests.Fixture(answer: #"{"ok":true,"output":{"kind":"android-package","path":"app.apk"}}"#,
+            immediate: false, capabilities: [.apps], platforms: [.iOS, .android])
+        let packages = MockPackages()
+        let installed = Locked(false)
+        given(packages).install(.any).willProduce { _ in installed.set(true) }
+        let response = try await Self.respond(try Self.server(f, packages: packages),
+            path: "/plugins/build/commands/fetch/runs?udid=Pixel_Packages", method: .post)
+        #expect(response.status == .accepted)
+        try await PluginRunsTests.eventually { f.child.launched }
+        #expect(f.child.environment["BAGUETTE_PLATFORM"] == "android")
+        try Data("PK".utf8).write(to: try #require(f.child.workspace).appendingPathComponent("app.apk"))
+        f.child.finish()
+        try await PluginRunsTests.eventually { installed.value }
+        try await f.clean()
+    }
+
     @Test func `should refuse a background run when its command is synchronous`() async throws {
         let f = try PluginRunsTests.Fixture(background: false)
         #expect(try await Self.respond(try Self.server(f), path: "/plugins/build/commands/fetch/runs",
@@ -344,12 +361,25 @@ struct PluginRunRoutesTests {
         try await f.clean()
     }
 
-    private static func server(_ f: PluginRunsTests.Fixture, apps: (any Apps)? = nil) throws -> Server {
+    private final class Locked<T>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var stored: T
+        init(_ value: T) { stored = value }
+        var value: T { lock.withLock { stored } }
+        func set(_ value: T) { lock.withLock { stored = value } }
+    }
+
+    private static func server(_ f: PluginRunsTests.Fixture, apps: (any Apps)? = nil,
+                               packages: (any Packages)? = nil) throws -> Server {
         let installation = apps ?? MockApps()
         let simulator = device("sim-1", platform: .iOS, reality: .simulated) { $0.register(.apps) { installation } }
         let android = device("Pixel_API35", platform: .android, reality: .emulated)
+        var all = [simulator, android]
+        if let packages {
+            all.append(device("Pixel_Packages", platform: .android, reality: .emulated) { $0.register(.packages) { packages } })
+        }
         return Server(simulators: MockSimulators(), chromes: MockChromes(), plugins: f.plugins,
-            grants: f.grants, pluginRuns: f.runs, allDevices: CombinedDevices([simulator, android]))
+            grants: f.grants, pluginRuns: f.runs, allDevices: CombinedDevices(all))
     }
 
     private static func device(_ id: DeviceID, platform: DeviceKind.Platform, reality: DeviceKind.Reality,
