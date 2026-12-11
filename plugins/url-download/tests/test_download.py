@@ -415,7 +415,7 @@ class DownloadTests(unittest.TestCase):
         self.assertEqual(manifest["contributes"]["commands"], [{"id": "install", "title": "Install app from URL",
                          "run": ["python3", "bin/download.py"], "background": {"timeoutSeconds": 3600}}])
         config = json.loads((ROOT / "config.json").read_text())
-        self.assertEqual(config["allowedHosts"], [])
+        self.assertEqual(config["allowedHosts"], ["gitlab.phonepe.com"])
         self.assertFalse(config["allowHTTP"])
 
 

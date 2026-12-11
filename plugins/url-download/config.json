@@ -1,6 +1,6 @@
 {
-  "_configuration": "Set allowedHosts to exact hostnames before use, or explicitly to * to allow any host. Private hosts are allowed when approved; do not expose this command to untrusted callers. Headers are invocation parameters, never stored here. Optional apkPath selects one APK inside a ZIP download on Android.",
-  "allowedHosts": [],
+  "_configuration": "Set allowedHosts to exact hostnames before use, or explicitly to * to allow any host. Private hosts are allowed when approved; do not expose this command to untrusted callers. Headers are invocation parameters, never stored here. gitlab.phonepe.com is approved so callers can fetch job artifacts (/api/v4/projects/<id>/jobs/<job>/artifacts) with their own PRIVATE-TOKEN header. Optional apkPath selects one APK inside a ZIP download on Android.",
+  "allowedHosts": ["gitlab.phonepe.com"],
   "allowHTTP": false,
   "maxArchiveBytes": 3221225472,
   "maxExpandedBytes": 17179869184,
