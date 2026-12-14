@@ -17,7 +17,7 @@ extension Server {
     static let crashFrameLimit = 15
 
     func registerCrashRoutes(
-        on router: Router<BasicWebSocketRequestContext>,
+        on router: some RouterMethods<BasicWebSocketRequestContext>,
         rejectUntrustedBrowser: @escaping @Sendable (Request) -> Response?
     ) {
         let folder = FileManager.default.homeDirectoryForCurrentUser
