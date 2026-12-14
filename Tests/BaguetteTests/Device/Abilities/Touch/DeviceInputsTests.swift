@@ -32,6 +32,22 @@ private func device(_ id: DeviceID, made: Count, state: State = State()) -> Mock
     return device
 }
 
+/// An emulator-like device that says which boot it is in.
+private struct Booted: Device, BootIdentified {
+    let id: DeviceID = "Pixel"
+    let name = "Pixel"
+    let kind = DeviceKind(platform: .android, reality: .emulated, model: "Pixel", os: nil)
+    let state: DeviceState = .ready
+    let boot: String
+    let made: Count
+    var abilities: Abilities {
+        var abilities = Abilities(device: name)
+        let made = made
+        abilities.register(.touch) { made.increment(); return MockTouch() }
+        return abilities
+    }
+}
+
 @Suite("DeviceInputs")
 struct DeviceInputsTests {
     @Test func `should make a device's input once and keep it for the next gesture`() throws {
@@ -74,6 +90,15 @@ struct DeviceInputsTests {
 
         _ = try inputs.input(of: device("A", made: made))
         _ = try inputs.input(of: device("B", made: made))
+
+        #expect(made.value == 2)
+    }
+
+    @Test func `should make a fresh input when the device was restarted between two gestures`() throws {
+        let inputs = DeviceInputs(), made = Count()
+        _ = try inputs.input(of: Booted(boot: "first", made: made))
+        _ = try inputs.input(of: Booted(boot: "first", made: made))
+        _ = try inputs.input(of: Booted(boot: "second", made: made))
 
         #expect(made.value == 2)
     }

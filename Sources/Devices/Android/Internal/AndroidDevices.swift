@@ -83,7 +83,7 @@ final class AndroidDevices: Devices, @unchecked Sendable {
 /// Android device can do: an emulator can be turned on and off; one whose
 /// control API answers also has its screen and touchscreen through it, and
 /// its buttons and keys through adb. A phone, nothing yet.
-struct AndroidDevice: Device {
+struct AndroidDevice: Device, BootIdentified {
     let id: DeviceID
     let name: String
     let state: DeviceState
@@ -121,6 +121,11 @@ struct AndroidDevice: Device {
         emulator = nil
         self.adb = adb
         self.emulatorTool = emulatorTool
+    }
+
+    /// Each emulator start writes a new control token, so it names the boot.
+    var boot: String {
+        [serial ?? "", emulator?.control.map { "\($0.port):\($0.token)" } ?? ""].joined(separator: "|")
     }
 
     var abilities: Abilities {

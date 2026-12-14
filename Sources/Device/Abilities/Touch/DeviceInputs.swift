@@ -5,10 +5,11 @@ import Foundation
 /// connection, ~300 ms before its first touch lands; a socket keeps its own
 /// input for its life, and so does this, per device, across requests. Seen
 /// not running, a device's kept input is dropped, so once it runs again
-/// (a reboot) it gets a fresh one.
+/// (a reboot) it gets a fresh one; so does a device restarted between two
+/// requests that says it is in another boot (`BootIdentified`).
 public final class DeviceInputs: @unchecked Sendable {
     private let lock = NSLock()
-    private var kept: [DeviceID: Abilities] = [:]
+    private var kept: [DeviceID: (boot: String?, input: Abilities)] = [:]
 
     public init() {}
 
@@ -26,11 +27,12 @@ public final class DeviceInputs: @unchecked Sendable {
             lock.withLock { kept[id] = nil }
             throw DeviceError.notReady(device: device.name, state: state)
         }
-        if let input = lock.withLock({ kept[id] }) { return input }
+        let boot = (device as? BootIdentified)?.boot
+        if let held = lock.withLock({ kept[id] }), held.boot == boot { return held.input }
         let input = try device.input()
         return lock.withLock {
-            if let raced = kept[id] { return raced }
-            kept[id] = input
+            if let raced = kept[id], raced.boot == boot { return raced.input }
+            kept[id] = (boot, input)
             return input
         }
     }

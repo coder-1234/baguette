@@ -22,6 +22,13 @@ public protocol StatusDescribed {
     var status: String? { get }
 }
 
+/// A device that says which boot it is in: an emulator restarted under the
+/// same id is another boot, and what reached the last one (an input's
+/// connection and credentials) doesn't reach this one.
+public protocol BootIdentified {
+    var boot: String { get }
+}
+
 /// A device's identity across every family: a simulator's or iPhone's
 /// UDID, an adb serial.
 public struct DeviceID: Hashable, Sendable, ExpressibleByStringLiteral, CustomStringConvertible {

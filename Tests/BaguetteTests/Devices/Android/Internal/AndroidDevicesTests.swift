@@ -129,6 +129,19 @@ struct AndroidDevicesTests {
         #expect(try devices(fake, running: [Self.pixel]).find(id: "baguette_pixel")?.state == .ready)
     }
 
+    @Test func `should tell one boot of an emulator from the next under the same AVD`() {
+        let fake = FakeDevicectl()
+        fake.output = Self.listing
+        let restarted = RunningEmulator(serial: "emulator-5554", avd: "baguette_pixel", port: 8554, token: "new")
+
+        let first = devices(fake, running: [Self.pixel]).all.first as? BootIdentified
+        let again = devices(fake, running: [Self.pixel]).all.first as? BootIdentified
+        let next = devices(fake, running: [restarted]).all.first as? BootIdentified
+
+        #expect(first?.boot == again?.boot)
+        #expect(first?.boot != next?.boot)
+    }
+
     @Test func `should show a running emulator under its AVD's name and model, as when it is off`() {
         let fake = FakeDevicectl()
         fake.output = Self.listing
