@@ -30,7 +30,7 @@ struct AndroidDevicesTests {
                        runningEmulators: { running }, installedAVDs: { installed })
     }
 
-    @Test func `should list the Android devices adb is attached to`() {
+    @Test func `should list the Android devices adb is attached to, by adb's model when no AVD is known`() {
         let fake = FakeDevicectl()
         fake.output = Self.listing
 
@@ -127,6 +127,16 @@ struct AndroidDevicesTests {
 
         #expect(all.map(\.id) == ["baguette_pixel", "37201FDJH004VE"])
         #expect(try devices(fake, running: [Self.pixel]).find(id: "baguette_pixel")?.state == .ready)
+    }
+
+    @Test func `should show a running emulator under its AVD's name and model, as when it is off`() {
+        let fake = FakeDevicectl()
+        fake.output = Self.listing
+
+        let all = devices(fake, running: [Self.pixel]).all
+
+        #expect(all.map(\.name) == ["baguette_pixel", "Pixel 7"])
+        #expect(all.first?.kind == DeviceKind(platform: .android, reality: .emulated, model: "baguette_pixel"))
     }
 
     @Test func `should list an installed emulator that isn't running as off, to be turned on`() {

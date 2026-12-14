@@ -99,9 +99,9 @@ struct AndroidDevice: Device {
     /// one, anything else by its serial.
     init(attached entry: AdbListing.Entry, emulator: RunningEmulator?, adb: AndroidTool, emulatorTool: URL?) {
         id = DeviceID(emulator?.avd ?? entry.serial)
-        name = entry.name
+        name = emulator?.avd ?? entry.name
         state = entry.state
-        kind = DeviceKind(platform: .android, reality: entry.reality, model: entry.model,
+        kind = DeviceKind(platform: .android, reality: entry.reality, model: emulator?.avd ?? entry.model,
                           os: (emulator?.avd).flatMap(AVDImage.os(ofAVD:)))
         avd = emulator?.avd
         serial = entry.serial
