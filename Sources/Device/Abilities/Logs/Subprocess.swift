@@ -100,6 +100,12 @@ public protocol Subprocess: AnyObject, Sendable {
 
     func terminate()
 
+    /// Ask the child to stop as if Ctrl-C were pressed (`SIGINT` on
+    /// POSIX), leaving its output open so what it prints while winding
+    /// down — a recording it finishes, a summary — still arrives.
+    /// Idempotent, safe from any queue, a no-op once the child is gone.
+    func interrupt()
+
     /// Send the signal the child cannot trap, ignore or block
     /// (`SIGKILL` on POSIX).
     ///
@@ -128,4 +134,6 @@ public extension Subprocess {
     ) throws { throw SubprocessError.notInteractive }
 
     func write(_ data: Data) throws { throw SubprocessError.notInteractive }
+
+    func interrupt() { terminate() }
 }

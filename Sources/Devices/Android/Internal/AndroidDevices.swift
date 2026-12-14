@@ -155,6 +155,7 @@ struct AndroidDevice: Device, BootIdentified {
         abilities.register(.logs) { AndroidLogStream(serial: serial, adb: adb) }
         abilities.register(.packages) { AdbPackages(serial: serial, adb: adb) }
         abilities.register(.shell) { SubprocessShell.android(serial: serial, adb: adb.executable) }
+        abilities.register(.files) { AndroidFiles(serial: serial, adb: adb.executable) }
         return abilities
     }
 }

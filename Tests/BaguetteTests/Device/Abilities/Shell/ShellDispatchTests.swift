@@ -29,6 +29,12 @@ struct ShellDispatchTests {
             == #"{"type":"shell_result","id":"7","ok":true,"status":0,"output":"ok","truncated":false}"#)
     }
 
+    @Test func `should give a command the time its caller asks for`() async {
+        let mock = shell(.android)
+        _ = await ShellDispatch.dispatch(line: #"{"type":"shell","cmd":"screenrecord r.mp4","timeout":90}"#, shell: mock)
+        verify(mock).run(.value(try! ShellCommand(["screenrecord r.mp4"], on: .android, timeout: 90))).called(1)
+    }
+
     @Test func `should take an Android command given as one line`() async {
         let mock = shell(.android)
         _ = await ShellDispatch.dispatch(line: #"{"type":"shell","cmd":"am start -n a/.B"}"#, shell: mock)
@@ -51,9 +57,9 @@ struct ShellDispatchTests {
 
     @Test func `should answer a refusal without running anything when the command is not allowed`() async {
         let mock = shell(.android)
-        let outcome = await ShellDispatch.dispatch(line: #"{"type":"shell","id":1,"cmd":["reboot"]}"#, shell: mock)
-        #expect(outcome == .refused("not allowed: reboot", id: "1"))
-        #expect(outcome.resultFrame == #"{"type":"shell_result","id":"1","ok":false,"error":"not allowed: reboot"}"#)
+        let outcome = await ShellDispatch.dispatch(line: #"{"type":"shell","id":1,"cmd":["shutdown"]}"#, shell: mock)
+        #expect(outcome == .refused("not allowed: powering the emulator off", id: "1"))
+        #expect(outcome.resultFrame == #"{"type":"shell_result","id":"1","ok":false,"error":"not allowed: powering the emulator off"}"#)
         verify(mock).run(.any).called(0)
     }
 

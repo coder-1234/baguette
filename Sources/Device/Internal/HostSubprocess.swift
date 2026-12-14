@@ -189,6 +189,11 @@ public final class HostSubprocess: Subprocess, @unchecked Sendable {
         closePipe(pipe)
     }
 
+    public func interrupt() {
+        let proc = lock.withLock { process }
+        if let proc, proc.isRunning { proc.interrupt() }
+    }
+
     public func kill() {
         lock.lock()
         let proc = self.process

@@ -227,6 +227,7 @@ struct Server: Sendable {
         registerCompanionScreenRoutes(on: router, rejectUntrustedBrowser: rejectUntrustedBrowser)
         registerDeepLinkRoutes(on: router, rejectUntrustedBrowser: rejectUntrustedBrowser)
         registerShellRoutes(on: router, rejectUntrustedBrowser: rejectUntrustedBrowser)
+        registerDeviceFileRoutes(on: router, rejectUntrustedBrowser: rejectUntrustedBrowser)
         registerNotifyRoutes(on: router, rejectUntrustedBrowser: rejectUntrustedBrowser)
         registerHostRoutes(on: router, rejectUntrustedBrowser: rejectUntrustedBrowser)
         registerDefaultsRoutes(on: router, rejectUntrustedBrowser: rejectUntrustedBrowser)

@@ -2,8 +2,8 @@ import Foundation
 
 /// Intercepts `shell` wire lines on the stream socket and `POST …/shell`,
 /// the way `PasteDispatch` takes `paste`:
-/// `{"type":"shell","id":"…","cmd":["am","start",…]}` — or `cmd` as one
-/// line — runs on the device's `Shell` and answers one `shell_result`
+/// `{"type":"shell","id":"…","cmd":["am","start",…],"timeout"?:90}` — or
+/// `cmd` as one line; `timeout` in seconds, up to `ShellCommand.longestTimeout` — runs on the device's `Shell` and answers one `shell_result`
 /// frame echoing `id`, so a caller can match answers to commands.
 public enum ShellDispatch {
     public enum Outcome: Equatable {
@@ -49,13 +49,14 @@ public enum ShellDispatch {
         } else {
             words = []
         }
+        let timeout = (dict["timeout"] as? NSNumber)?.doubleValue
         var command: ShellCommand
         do {
-            command = try ShellCommand(words, on: rules)
+            command = try ShellCommand(words, on: rules, timeout: timeout)
             // adb joins its words with spaces for the device's shell, so a
             // list's words are quoted to reach the device whole.
             if rules == .android, dict["cmd"] is [String] {
-                command = try ShellCommand([words.map(Self.quoted).joined(separator: " ")], on: rules)
+                command = try ShellCommand([words.map(Self.quoted).joined(separator: " ")], on: rules, timeout: timeout)
             }
         } catch {
             return .refused(String(describing: error), id: id)
