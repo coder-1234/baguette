@@ -49,12 +49,23 @@ public enum ShellDispatch {
         } else {
             words = []
         }
-        let command: ShellCommand
-        do { command = try ShellCommand(words, on: rules) } catch {
+        var command: ShellCommand
+        do {
+            command = try ShellCommand(words, on: rules)
+            // adb joins its words with spaces for the device's shell, so a
+            // list's words are quoted to reach the device whole.
+            if rules == .android, dict["cmd"] is [String] {
+                command = try ShellCommand([words.map(Self.quoted).joined(separator: " ")], on: rules)
+            }
+        } catch {
             return .refused(String(describing: error), id: id)
         }
         do { return .ran(try await shell.run(command), id: id) } catch {
             return .failed(String(describing: error), id: id)
         }
+    }
+
+    private static func quoted(_ word: String) -> String {
+        "'" + word.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
     }
 }

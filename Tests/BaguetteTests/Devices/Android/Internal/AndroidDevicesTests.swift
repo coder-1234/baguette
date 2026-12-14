@@ -36,7 +36,18 @@ struct AndroidDevicesTests {
         #expect(all.map(\.kind) == [DeviceKind(platform: .android, reality: .emulated, model: "sdk_gphone64_arm64"),
                                     DeviceKind(platform: .android, reality: .physical, model: "Pixel_7")])
         #expect(all.map(\.state) == [.ready, .ready])
-        #expect(fake.arguments == [["devices", "-l"]])
+        #expect(fake.arguments == [["devices", "-l"], ["-s", "emulator-5554", "emu", "avd", "name"]])
+    }
+
+    @Test func `should name a running emulator by its AVD, listed once, when its discovery file is missing`() {
+        let fake = FakeDevicectl()
+        fake.output = Self.listing
+        fake.outputFor = { $0.contains("emu") ? Data("baguette_pixel\r\nOK\r\n".utf8) : nil }
+
+        let all = devices(fake, installed: ["baguette_pixel", "Pixel_9"]).all
+
+        #expect(all.map(\.id) == ["baguette_pixel", "37201FDJH004VE", "Pixel_9"])
+        #expect(all.first?.state == .ready)
     }
 
     @Test func `should find an Android device by its serial`() throws {
@@ -52,7 +63,7 @@ struct AndroidDevicesTests {
         fake.output = Self.listing
         let android = AndroidDevices(adb: AndroidTool(executable: Self.adbPath, makeSubprocess: fake.make),
                                      emulator: URL(fileURLWithPath: "/sdk/emulator/emulator"),
-                                     runningEmulators: { [] }, installedAVDs: { [] }, refresh: { _ in })
+                                     runningEmulators: { [Self.pixel] }, installedAVDs: { [] }, refresh: { _ in })
 
         _ = try android.find(id: "37201FDJH004VE")
         let simulator = try android.find(id: "2D44ACD5-7343-4889-95B3-670841E23D05")

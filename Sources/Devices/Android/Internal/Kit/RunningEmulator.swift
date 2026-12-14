@@ -31,11 +31,11 @@ struct RunningEmulator: Equatable, Sendable {
             guard let equals = line.firstIndex(of: "=") else { return nil }
             return (String(line[..<equals]), String(line[line.index(after: equals)...]))
         }, uniquingKeysWith: { first, _ in first })
-        guard let console = values["port.serial"] else { return nil }
+        guard let console = values["port.serial"], let avd = values["avd.name"], !avd.isEmpty else { return nil }
         let control = values["grpc.port"].flatMap(Int.init).flatMap { port in
             values["grpc.token"].map { ControlAPI(port: port, token: $0) }
         }
-        self.init(serial: "emulator-\(console)", avd: values["avd.name"] ?? "", control: control)
+        self.init(serial: "emulator-\(console)", avd: avd, control: control)
     }
 
     /// Where running emulators write their discovery files.

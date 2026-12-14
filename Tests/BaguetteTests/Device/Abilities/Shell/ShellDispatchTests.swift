@@ -35,6 +35,14 @@ struct ShellDispatchTests {
         verify(mock).run(.value(try! ShellCommand(["am start -n a/.B"], on: .android))).called(1)
     }
 
+    @Test func `should keep each word of an Android command given as a list whole when it holds shell characters`() async {
+        let mock = shell(.android)
+        _ = await ShellDispatch.dispatch(
+            line: #"{"type":"shell","cmd":["am","start","-d","https://x/a?b=1&c=2;id","it's"]}"#, shell: mock)
+        verify(mock).run(.value(try! ShellCommand(
+            [#"'am' 'start' '-d' 'https://x/a?b=1&c=2;id' 'it'\''s'"#], on: .android))).called(1)
+    }
+
     @Test func `should split a simulator command given as one line into its words`() async {
         let mock = shell(.simulator)
         _ = await ShellDispatch.dispatch(line: #"{"type":"shell","cmd":"launch  com.a"}"#, shell: mock)

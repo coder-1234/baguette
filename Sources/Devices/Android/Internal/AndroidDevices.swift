@@ -40,7 +40,8 @@ final class AndroidDevices: Devices, @unchecked Sendable {
         guard let listing = try? adb.runAndWait(["devices", "-l"]) else { return nil }
         let running = runningEmulators()
         let attached = AdbListing.entries(in: String(decoding: listing, as: UTF8.self)).map { entry in
-            AndroidDevice(attached: entry, emulator: running.first { $0.serial == entry.serial },
+            AndroidDevice(attached: entry,
+                          emulator: running.first { $0.serial == entry.serial } ?? Self.asked(adb, entry.serial),
                           adb: adb, emulatorTool: emulator)
         }
         let on = Set(attached.compactMap(\.avd))
@@ -52,6 +53,18 @@ final class AndroidDevices: Devices, @unchecked Sendable {
 
     func find(id: DeviceID) throws -> (any Device)? {
         all.first { $0.id == id }
+    }
+
+    /// An emulator with no discovery file, its AVD asked of its console, so
+    /// it keeps its AVD's name rather than a port adb may give another one.
+    private static func asked(_ adb: AndroidTool, _ serial: String) -> RunningEmulator? {
+        guard serial.hasPrefix("emulator-"),
+              let answer = try? adb.runAndWait(["-s", serial, "emu", "avd", "name"]),
+              let avd = String(decoding: answer, as: UTF8.self)
+                  .split(whereSeparator: \.isNewline).first?.trimmingCharacters(in: .whitespaces),
+              !avd.isEmpty, avd.allSatisfy({ $0.isLetter || $0.isNumber || "._-".contains($0) })
+        else { return nil }
+        return RunningEmulator(serial: serial, avd: avd, control: nil)
     }
 }
 

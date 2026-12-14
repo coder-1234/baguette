@@ -27,12 +27,17 @@ struct RunningEmulatorTests {
             == RunningEmulator(serial: "emulator-5554", avd: "baguette_pixel", control: nil))
     }
 
+    @Test func `should not know an emulator whose discovery file names no AVD`() {
+        #expect(RunningEmulator(ini: "port.serial=5554\n") == nil)
+        #expect(RunningEmulator(ini: "port.serial=5554\navd.name=\n") == nil)
+    }
+
     @Test func `should find the emulators running from their discovery files`() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("running-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         try Self.ini.write(to: folder.appendingPathComponent("pid_95363.ini"), atomically: true, encoding: .utf8)
-        try "port.serial=5556\n".write(to: folder.appendingPathComponent("pid_1.ini"), atomically: true, encoding: .utf8)
+        try "port.serial=5556\navd.name=Pixel_9\n".write(to: folder.appendingPathComponent("pid_1.ini"), atomically: true, encoding: .utf8)
         try "not an emulator".write(to: folder.appendingPathComponent("notes.txt"), atomically: true, encoding: .utf8)
 
         #expect(RunningEmulator.all(in: folder, alive: { _ in true }).map(\.serial) == ["emulator-5556", "emulator-5554"])
@@ -43,7 +48,7 @@ struct RunningEmulatorTests {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         try Self.ini.write(to: folder.appendingPathComponent("pid_95363.ini"), atomically: true, encoding: .utf8)
-        try "port.serial=5556\n".write(to: folder.appendingPathComponent("pid_1.ini"), atomically: true, encoding: .utf8)
+        try "port.serial=5556\navd.name=Pixel_9\n".write(to: folder.appendingPathComponent("pid_1.ini"), atomically: true, encoding: .utf8)
 
         #expect(RunningEmulator.all(in: folder, alive: { $0 == 1 }).map(\.serial) == ["emulator-5556"])
     }

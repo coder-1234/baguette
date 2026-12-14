@@ -19,8 +19,14 @@ public struct SubprocessShell: Shell {
         serial: String, adb: URL, timeout: TimeInterval = defaultTimeout, mostOutput: Int = defaultMostOutput,
         makeSubprocess: @escaping @Sendable () -> any Subprocess = { HostSubprocess() }
     ) -> SubprocessShell {
-        SubprocessShell(rules: .android, executable: adb, argv: { ["-s", serial, "shell"] + $0 },
-                        timeout: timeout, mostOutput: mostOutput, makeSubprocess: makeSubprocess)
+        // The device's own `timeout` stops the whole line on the emulator;
+        // ending the local adb alone would leave it running there.
+        let seconds = String(Int(timeout.rounded(.up)))
+        return SubprocessShell(rules: .android, executable: adb, argv: { words in
+            let line = words.joined(separator: " ")
+            return ["-s", serial, "shell", "timeout", "-s", "KILL", seconds, "sh", "-c",
+                    "'" + line.replacingOccurrences(of: "'", with: #"'\''"#) + "'"]
+        }, timeout: timeout, mostOutput: mostOutput, makeSubprocess: makeSubprocess)
     }
 
     public static func simulator(

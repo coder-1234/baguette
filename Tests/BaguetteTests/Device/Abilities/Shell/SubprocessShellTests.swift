@@ -17,7 +17,13 @@ struct SubprocessShellTests {
     @Test func `should run an Android command on the leased emulator only`() async throws {
         let fake = FakeDevicectl()
         _ = try await android(fake).run(ShellCommand(["am", "start", "-n", "a/.B"], on: .android))
-        #expect(fake.arguments == [["-s", "emulator-5554", "shell", "am", "start", "-n", "a/.B"]])
+        #expect(fake.arguments == [["-s", "emulator-5554", "shell", "timeout", "-s", "KILL", "5", "sh", "-c", "'am start -n a/.B'"]])
+    }
+
+    @Test func `should stop the command on the emulator itself when it runs past the time allowed`() async throws {
+        let fake = FakeDevicectl()
+        _ = try await android(fake, timeout: 2.5).run(ShellCommand(["logcat | grep 'x'"], on: .android))
+        #expect(fake.arguments == [["-s", "emulator-5554", "shell", "timeout", "-s", "KILL", "3", "sh", "-c", #"'logcat | grep '\''x'\'''"#]])
     }
 
     @Test func `should hand back what the command printed and how it exited`() async throws {

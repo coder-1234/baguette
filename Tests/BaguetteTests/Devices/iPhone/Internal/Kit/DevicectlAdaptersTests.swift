@@ -14,6 +14,8 @@ final class FakeDevicectl: @unchecked Sendable {
     private(set) var runs: [(arguments: [String], stdin: String?)] = []
     var status: Int32 = 0
     var output = Data()
+    /// What a run with these arguments prints instead of `output`, when set.
+    var outputFor: (([String]) -> Data?)?
     var writeFile: ((_ path: String, _ arguments: [String]) -> Void)?
     /// Called with the number of runs so far, on the caller's thread, once
     /// each run has answered.
@@ -46,7 +48,8 @@ final class FakeDevicectl: @unchecked Sendable {
                 writeFile?(arguments[index + 1], arguments)
             }
         }
-        if !output.isEmpty { onBytes(output) }
+        let answer = outputFor?(arguments) ?? output
+        if !answer.isEmpty { onBytes(answer) }
         onExit(status)
     }
 }
