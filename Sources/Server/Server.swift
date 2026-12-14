@@ -230,6 +230,7 @@ struct Server: Sendable {
         registerNotifyRoutes(on: router, rejectUntrustedBrowser: rejectUntrustedBrowser)
         registerHostRoutes(on: router, rejectUntrustedBrowser: rejectUntrustedBrowser)
         registerDefaultsRoutes(on: router, rejectUntrustedBrowser: rejectUntrustedBrowser)
+        registerCrashRoutes(on: router, rejectUntrustedBrowser: rejectUntrustedBrowser)
         registerWHEPRoutes(
             on: router, rejectUntrustedBrowser: rejectUntrustedBrowser,
             trustedWebSocketUpgrade: trustedWebSocketUpgrade)
