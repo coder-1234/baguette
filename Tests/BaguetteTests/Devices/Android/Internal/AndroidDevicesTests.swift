@@ -19,8 +19,13 @@ struct AndroidDevicesTests {
     private static let pixel = RunningEmulator(serial: "emulator-5554", avd: "baguette_pixel", port: 8554, token: "tok")
 
     private func devices(_ fake: FakeDevicectl, running: [RunningEmulator] = [],
-                         installed: [String] = []) -> AndroidDevices {
-        AndroidDevices(adb: AndroidTool(executable: Self.adbPath, makeSubprocess: fake.make),
+                         installed: [String] = [], booted: Bool = true) -> AndroidDevices {
+        let asked = fake.outputFor
+        fake.outputFor = { arguments in
+            arguments.suffix(2) == ["getprop", "sys.boot_completed"]
+                ? Data((booted ? "1\n" : "\n").utf8) : asked?(arguments)
+        }
+        return AndroidDevices(adb: AndroidTool(executable: Self.adbPath, makeSubprocess: fake.make),
                        emulator: URL(fileURLWithPath: "/sdk/emulator/emulator"),
                        runningEmulators: { running }, installedAVDs: { installed })
     }
@@ -36,7 +41,18 @@ struct AndroidDevicesTests {
         #expect(all.map(\.kind) == [DeviceKind(platform: .android, reality: .emulated, model: "sdk_gphone64_arm64"),
                                     DeviceKind(platform: .android, reality: .physical, model: "Pixel_7")])
         #expect(all.map(\.state) == [.ready, .ready])
-        #expect(fake.arguments == [["devices", "-l"], ["-s", "emulator-5554", "emu", "avd", "name"]])
+        #expect(fake.arguments == [["devices", "-l"], ["-s", "emulator-5554", "shell", "getprop", "sys.boot_completed"],
+                                   ["-s", "emulator-5554", "emu", "avd", "name"]])
+    }
+
+    @Test func `should list an emulator adb sees as starting until Android has finished booting`() {
+        let fake = FakeDevicectl()
+        fake.output = Self.listing
+
+        let all = devices(fake, running: [Self.pixel], booted: false).all
+
+        #expect(all.map(\.id) == ["baguette_pixel", "37201FDJH004VE"])
+        #expect(all.map(\.state) == [.starting, .ready])
     }
 
     @Test func `should name a running emulator by its AVD, listed once, when its discovery file is missing`() {
@@ -69,7 +85,7 @@ struct AndroidDevicesTests {
         let simulator = try android.find(id: "2D44ACD5-7343-4889-95B3-670841E23D05")
 
         #expect(simulator == nil)
-        #expect(fake.arguments == [["devices", "-l"]])
+        #expect(fake.arguments == [["devices", "-l"], ["-s", "emulator-5554", "shell", "getprop", "sys.boot_completed"]])
     }
 
     @Test func `should list no Android devices when adb isn't installed`() {

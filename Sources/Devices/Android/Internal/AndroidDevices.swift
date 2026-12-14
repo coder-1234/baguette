@@ -40,7 +40,7 @@ final class AndroidDevices: Devices, @unchecked Sendable {
         guard let listing = try? adb.runAndWait(["devices", "-l"]) else { return nil }
         let running = runningEmulators()
         let attached = AdbListing.entries(in: String(decoding: listing, as: UTF8.self)).map { entry in
-            AndroidDevice(attached: entry,
+            AndroidDevice(attached: Self.booting(adb, entry),
                           emulator: running.first { $0.serial == entry.serial } ?? Self.asked(adb, entry.serial),
                           adb: adb, emulatorTool: emulator)
         }
@@ -53,6 +53,17 @@ final class AndroidDevices: Devices, @unchecked Sendable {
 
     func find(id: DeviceID) throws -> (any Device)? {
         all.first { $0.id == id }
+    }
+
+    /// An emulator adb can reach before Android has booted — installs there
+    /// fail "device is still booting" — so it is starting until it has.
+    private static func booting(_ adb: AndroidTool, _ entry: AdbListing.Entry) -> AdbListing.Entry {
+        guard entry.reality == .emulated, entry.state == .ready else { return entry }
+        let answer = (try? adb.runAndWait(["-s", entry.serial, "shell", "getprop", "sys.boot_completed"]))
+            .map { String(decoding: $0, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) }
+        return answer == "1" ? entry
+            : AdbListing.Entry(serial: entry.serial, name: entry.name, reality: entry.reality,
+                               state: .starting, model: entry.model)
     }
 
     /// An emulator with no discovery file, its AVD asked of its console, so
