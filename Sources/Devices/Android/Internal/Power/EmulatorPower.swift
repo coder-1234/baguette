@@ -7,8 +7,14 @@ import Foundation
 /// (`adb emu kill`); an emulator that isn't running stays as it is.
 /// Erased: off, then its user data, cache and snapshots removed from the
 /// AVD folder, so the next start copies a fresh `userdata.img` and boots
-/// cold instead of restoring what the last user left.
+/// cold instead of restoring what the last user left. An AVD that setup
+/// saved clean (`snapshots/simmer_clean`) keeps its disk and that snapshot:
+/// each start restores it without saving back, seconds instead of a cold
+/// boot, and with nothing the last user left.
 struct EmulatorPower: Power {
+    /// The snapshot setup saves of a freshly booted AVD.
+    static let cleanSnapshot = "simmer_clean"
+
     /// What a boot writes over the AVD's own image; the emulator makes
     /// each again from the image when it is missing.
     static let wiped = ["userdata-qemu.img", "userdata-qemu.img.qcow2", "cache.img", "cache.img.qcow2", "snapshots"]
@@ -28,7 +34,8 @@ struct EmulatorPower: Power {
     private var serial: String? { running().first { $0.avd == avd }?.serial }
 
     func turnOn() throws {
-        try launch(emulator, ["-avd", avd, "-no-window", "-no-audio"])
+        let restore = hasCleanSnapshot ? ["-snapshot", Self.cleanSnapshot, "-no-snapshot-save"] : []
+        try launch(emulator, ["-avd", avd, "-no-window", "-no-audio"] + restore)
     }
 
     /// A console that refuses is no failure when nothing holds the AVD: the
@@ -46,10 +53,21 @@ struct EmulatorPower: Power {
         try turnOff(told)
         try waitUntilReleased(told)
         let fm = FileManager.default
+        if hasCleanSnapshot {
+            let snapshots = folder.appendingPathComponent("snapshots")
+            for name in try fm.contentsOfDirectory(atPath: snapshots.path) where name != Self.cleanSnapshot {
+                try fm.removeItem(at: snapshots.appendingPathComponent(name))
+            }
+            return
+        }
         for name in Self.wiped {
             let item = folder.appendingPathComponent(name)
             if fm.fileExists(atPath: item.path) { try fm.removeItem(at: item) }
         }
+    }
+
+    private var hasCleanSnapshot: Bool {
+        FileManager.default.fileExists(atPath: folder.appendingPathComponent("snapshots/\(Self.cleanSnapshot)").path)
     }
 
     /// A running emulator holds an flock on `multiinstance.lock` in its AVD

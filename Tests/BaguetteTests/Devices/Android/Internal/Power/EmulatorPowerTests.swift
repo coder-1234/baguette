@@ -51,6 +51,37 @@ struct EmulatorPowerTests {
         #expect(launches.all == [["/sdk/emulator/emulator", "-avd", "baguette_pixel", "-no-window", "-no-audio"]])
     }
 
+    /// An AVD that setup booted once and saved clean.
+    private func cleanAVD() throws -> URL {
+        let folder = try usedAVD()
+        let clean = folder.appendingPathComponent("snapshots/\(EmulatorPower.cleanSnapshot)")
+        try FileManager.default.createDirectory(at: clean, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: clean.appendingPathComponent("ram.bin"))
+        return folder
+    }
+
+    @Test func `should restore the clean snapshot without saving over it when the AVD has one`() throws {
+        let launches = Launches()
+        let folder = try cleanAVD()
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        try power(serial: nil, FakeDevicectl(), launches, folder: folder).turnOn()
+
+        #expect(launches.all == [["/sdk/emulator/emulator", "-avd", "baguette_pixel", "-no-window", "-no-audio",
+                                  "-snapshot", "simmer_clean", "-no-snapshot-save"]])
+    }
+
+    @Test func `should keep the disk and clean snapshot but drop other snapshots when erasing a saved AVD`() throws {
+        let folder = try cleanAVD()
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        try power(serial: nil, FakeDevicectl(), Launches(), folder: folder).erase()
+
+        #expect(try names(in: folder) == ["config.ini", "userdata.img", "userdata-qemu.img", "userdata-qemu.img.qcow2",
+                                          "cache.img", "cache.img.qcow2", "snapshots"])
+        #expect(try names(in: folder.appendingPathComponent("snapshots")) == ["simmer_clean"])
+    }
+
     @Test func `should turn a running emulator off through its console`() throws {
         let fake = FakeDevicectl()
 
