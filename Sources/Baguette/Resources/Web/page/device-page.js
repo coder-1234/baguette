@@ -10,6 +10,7 @@
 // `devicePage()` answers whether it took the page, so page/page.js shows
 // the devices list only when it didn't.
 import { serverDevices as serverDevicesOf } from '../device/devices.js';
+import { AbilityWatch } from '../device/ability-watch.js';
 import { Families } from '../families/families.js';
 import { panelsOn } from './page-panels.js';
 import { captureControls } from '../capture/capture-controls.js';
@@ -112,6 +113,14 @@ export function devicePage() {
       return;
     }
     deviceAbilities = listing.abilities || [];
+    // An emulator still starting lists no touch yet: mount again once it does.
+    if ((listing.kind || {}).platform === 'android') {
+      AbilityWatch.untilGained(deviceAbilities, {
+        read: () => serverDevices().listing(udid),
+        wait: () => new Promise((r) => setTimeout(r, 2000)),
+        tries: 90,
+      }).then((gained) => { if (gained) reloadPage(); });
+    }
     device = Families.device(listing, {
       id: udid,
       devices: serverDevices(),

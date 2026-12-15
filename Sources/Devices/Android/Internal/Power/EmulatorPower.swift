@@ -10,7 +10,11 @@ import Foundation
 /// cold instead of restoring what the last user left. An AVD that setup
 /// saved clean (`snapshots/simmer_clean`) keeps its disk and that snapshot:
 /// each start restores it without saving back, seconds instead of a cold
-/// boot, and with nothing the last user left.
+/// boot, and with nothing the last user left. Only while it is current:
+/// a snapshot that no longer loads boots the disk the last user left, so
+/// setup stamps it (`simmer_clean.stamp`: the emulator's and system
+/// image's `source.properties`, then `config.ini`) and a stamp that no
+/// longer matches wipes everything and boots cold.
 struct EmulatorPower: Power {
     /// The snapshot setup saves of a freshly booted AVD.
     static let cleanSnapshot = "simmer_clean"
@@ -34,6 +38,7 @@ struct EmulatorPower: Power {
     private var serial: String? { running().first { $0.avd == avd }?.serial }
 
     func turnOn() throws {
+        if hasStaleSnapshot { try wipe() }
         let restore = hasCleanSnapshot ? ["-snapshot", Self.cleanSnapshot, "-no-snapshot-save"] : []
         try launch(emulator, ["-avd", avd, "-no-window", "-no-audio"] + restore)
     }
@@ -60,14 +65,41 @@ struct EmulatorPower: Power {
             }
             return
         }
+        try wipe()
+    }
+
+    private func wipe() throws {
+        let fm = FileManager.default
         for name in Self.wiped {
             let item = folder.appendingPathComponent(name)
             if fm.fileExists(atPath: item.path) { try fm.removeItem(at: item) }
         }
     }
 
-    private var hasCleanSnapshot: Bool {
+    private var snapshotSaved: Bool {
         FileManager.default.fileExists(atPath: folder.appendingPathComponent("snapshots/\(Self.cleanSnapshot)").path)
+    }
+
+    /// Saved, but the SDK or config changed since: the disk is the last user's.
+    private var hasStaleSnapshot: Bool { snapshotSaved && !hasCleanSnapshot }
+
+    /// The clean snapshot is there and its stamp still matches the SDK and config.
+    private var hasCleanSnapshot: Bool {
+        guard snapshotSaved,
+              let saved = try? Data(contentsOf: folder.appendingPathComponent("\(Self.cleanSnapshot).stamp")),
+              let now = currentStamp else { return false }
+        return saved == now
+    }
+
+    private var currentStamp: Data? {
+        let config = folder.appendingPathComponent("config.ini")
+        guard let ini = try? String(contentsOf: config, encoding: .utf8),
+              let sysdir = AVDImage.value(of: "image.sysdir.1", inConfig: ini) else { return nil }
+        let sdk = emulator.deletingLastPathComponent().deletingLastPathComponent()
+        let parts = [emulator.deletingLastPathComponent().appendingPathComponent("source.properties"),
+                     sdk.appendingPathComponent(sysdir).appendingPathComponent("source.properties"), config]
+        let data = parts.compactMap { try? Data(contentsOf: $0) }
+        return data.count == parts.count ? data.reduce(Data(), +) : nil
     }
 
     /// A running emulator holds an flock on `multiinstance.lock` in its AVD
