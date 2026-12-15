@@ -30,19 +30,36 @@ struct AndroidDevicesTests {
                        runningEmulators: { running }, installedAVDs: { installed })
     }
 
-    @Test func `should list the Android devices adb is attached to, by adb's model when no AVD is known`() {
+    @Test func `should list the Android devices adb is attached to, leaving out an emulator whose AVD is not known yet`() {
         let fake = FakeDevicectl()
         fake.output = Self.listing
 
         let all = devices(fake).all
 
-        #expect(all.map(\.id) == ["emulator-5554", "37201FDJH004VE"])
-        #expect(all.map(\.name) == ["sdk gphone64 arm64", "Pixel 7"])
-        #expect(all.map(\.kind) == [DeviceKind(platform: .android, reality: .emulated, model: "sdk_gphone64_arm64"),
-                                    DeviceKind(platform: .android, reality: .physical, model: "Pixel_7")])
-        #expect(all.map(\.state) == [.ready, .ready])
-        #expect(fake.arguments == [["devices", "-l"], ["-s", "emulator-5554", "shell", "getprop", "sys.boot_completed"],
-                                   ["-s", "emulator-5554", "emu", "avd", "name"]])
+        // Its AVD names it moments later; listed now, it would be a second,
+        // nameless device ("sdk gphone64 arm64") that outlives the boot.
+        #expect(all.map(\.id) == ["37201FDJH004VE"])
+        #expect(all.map(\.name) == ["Pixel 7"])
+        #expect(all.map(\.kind) == [DeviceKind(platform: .android, reality: .physical, model: "Pixel_7")])
+        #expect(all.map(\.state) == [.ready])
+    }
+
+    @Test func `should list an emulator whose AVD is not known yet once its console names it`() {
+        let fake = FakeDevicectl()
+        fake.output = Self.listing
+        fake.outputFor = { $0.suffix(3) == ["emu", "avd", "name"] ? Data("Simmer_API36_Pixel9\nOK\n".utf8) : nil }
+
+        #expect(devices(fake).all.map(\.id) == ["Simmer_API36_Pixel9", "37201FDJH004VE"])
+    }
+
+    @Test func `should keep an unnamed emulator's AVD listed as off, as one device`() {
+        let fake = FakeDevicectl()
+        fake.output = Self.listing
+
+        let all = devices(fake, installed: ["Simmer_API36_Pixel9"]).all
+
+        #expect(all.map(\.id) == ["37201FDJH004VE", "Simmer_API36_Pixel9"])
+        #expect(all.last?.state == .off)
     }
 
     @Test func `should list an emulator adb sees as starting until Android has finished booting`() {
@@ -169,6 +186,7 @@ struct AndroidDevicesTests {
         let fake = FakeDevicectl()
         fake.output = Self.listing
 
-        #expect(devices(fake).all.map { $0.abilities.names } == [[], []])
+        // The phone; the unnamed emulator isn't listed at all.
+        #expect(devices(fake).all.map { $0.abilities.names } == [[]])
     }
 }

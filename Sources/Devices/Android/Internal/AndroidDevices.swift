@@ -39,10 +39,15 @@ final class AndroidDevices: Devices, @unchecked Sendable {
         guard let adb else { return [] }
         guard let listing = try? adb.runAndWait(["devices", "-l"]) else { return nil }
         let running = runningEmulators()
-        let attached = AdbListing.entries(in: String(decoding: listing, as: UTF8.self)).map { entry in
-            AndroidDevice(attached: Self.booting(adb, entry),
-                          emulator: running.first { $0.serial == entry.serial } ?? Self.asked(adb, entry.serial),
-                          adb: adb, emulatorTool: emulator)
+        let attached = AdbListing.entries(in: String(decoding: listing, as: UTF8.self)).compactMap { entry -> AndroidDevice? in
+            let named = running.first { $0.serial == entry.serial } ?? Self.asked(adb, entry.serial)
+            // An emulator whose AVD isn't known yet (early in its boot, or its
+            // console too slow to answer) is left out: its AVD names it moments
+            // later, and listed by its port it would be a second device that
+            // outlives the boot. Its AVD stays listed as off until then.
+            if entry.serial.hasPrefix("emulator-"), named == nil { return nil }
+            return AndroidDevice(attached: Self.booting(adb, entry), emulator: named,
+                                 adb: adb, emulatorTool: emulator)
         }
         let on = Set(attached.compactMap(\.avd))
         let off = installedAVDs().filter { !on.contains($0) }.map {
