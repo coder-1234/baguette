@@ -44,7 +44,7 @@ class Bezel {
 
     const screenArea = document.createElement('div');
     screenArea.style.cssText =
-      'position:absolute;overflow:hidden;cursor:crosshair;z-index:2;';
+      'position:absolute;overflow:hidden;cursor:crosshair;z-index:2;background:#000;';
     screenArea.tabIndex = 0;
     screenArea.style.outline = 'none';
 
@@ -103,12 +103,45 @@ class Bezel {
       screenArea.appendChild(crease);
     }
 
+    // A borrowed portrait chrome around a landscape stream (an Android
+    // tablet in an iPad's bezel): lay the bezel on its side once the
+    // stream's size is known, the screen rect turned with it.
+    if (r.height > r.width) {
+      new MutationObserver(() => this.sideways(canvas.width > canvas.height))
+        .observe(canvas, { attributes: true, attributeFilter: ['width', 'height'] });
+    }
+
     container.appendChild(wrapper);
 
     this.wrapper = wrapper;
     this.frameImg = frameImg;
     this.screenArea = screenArea;
     this.canvas = canvas;
+  }
+
+  sideways(on) {
+    if (!this.wrapper || on === !!this.isSideways) return;
+    this.isSideways = on;
+    const vp = this.def.viewport, r = this.def.rect;
+    const w = this.wrapper, img = this.frameImg, s = this.screenArea;
+    if (on) {
+      w.style.aspectRatio = `${vp.height} / ${vp.width}`;
+      w.style.width = `min(90vw, ${70 * vp.height / vp.width}dvh)`;
+      img.style.cssText =
+        'display:block;position:absolute;left:50%;top:50%;pointer-events:none;z-index:1;' +
+        `width:${vp.width / vp.height * 100}%;height:${vp.height / vp.width * 100}%;` +
+        'max-height:none;transform:translate(-50%,-50%) rotate(90deg);';
+      img.style.setProperty('max-height', 'none', 'important');
+      img.style.setProperty('max-width', 'none', 'important');
+      s.style.left   = ((vp.height - r.y - r.height) / vp.height * 100) + '%';
+      s.style.top    = (r.x / vp.width * 100) + '%';
+      s.style.width  = (r.height / vp.height * 100) + '%';
+      s.style.height = (r.width / vp.width * 100) + '%';
+      const cr = this.def.clipRadius || 0;
+      s.style.borderRadius = `${cr / r.height * 100}% / ${cr / r.width * 100}%`;
+      s.style.maskImage = s.style.webkitMaskImage = 'none';
+      s.style.background = '#000';
+    }
   }
 
   detach() {
