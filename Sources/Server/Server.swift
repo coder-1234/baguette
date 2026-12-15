@@ -694,6 +694,11 @@ struct Server: Sendable {
         if let picked, !picked.isEmpty {
             return borrowedDefinition(of: device, chrome: picked, chromes: chromes)
         }
+        if device.kind.platform == .android,
+           let size = AVDScreen.pixels(ofAVD: device.kind.model),
+           let nearest = nearestChrome(width: size.width, height: size.height, chromes: chromes) {
+            return borrowedDefinition(of: device, chrome: nearest, chromes: chromes)
+        }
         guard let json = definitionJSONString(
             udid: udid, devices: devices, chromes: chromes, panel: panel, tree: tree
         ) else {
@@ -1538,6 +1543,22 @@ struct Server: Sendable {
     /// A device's definition in a bezel it borrows by name — a phone whose
     /// model has no chrome bundled on this Mac. The image URLs carry the
     /// pick in their path, keeping the bezel routes stateless.
+    /// Apple chromes an Android screen can borrow, by their screen's long ÷ short side.
+    static let borrowableChromes: [(name: String, ratio: Double)] = [
+        ("iPhone 17 Pro Max", 956.0 / 440), ("iPhone 17", 874.0 / 402),
+        ("iPhone SE (3rd generation)", 667.0 / 375), ("iPad mini (A17 Pro)", 1133.0 / 744),
+        ("iPad Air 11-inch (M4)", 1180.0 / 820), ("iPad Pro 13-inch (M5)", 1376.0 / 1032),
+    ]
+
+    /// The installed Apple chrome whose screen shape is nearest an Android
+    /// screen of `width` × `height` pixels — a tablet gets an iPad, not an iPhone.
+    static func nearestChrome(width: Double, height: Double, chromes: any Chromes) -> String? {
+        let ratio = max(width, height) / min(width, height)
+        return borrowableChromes
+            .filter { chromes.assets(forDeviceName: $0.name) != nil }
+            .min { abs($0.ratio - ratio) < abs($1.ratio - ratio) }?.name
+    }
+
     static func borrowedDefinition(of device: any Device, chrome name: String, chromes: any Chromes) -> Response {
         guard let assets = chromes.assets(forDeviceName: name) else {
             return twinJSONResponse(

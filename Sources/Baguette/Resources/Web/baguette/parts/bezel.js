@@ -51,7 +51,7 @@ class Bezel {
     const canvas = document.createElement('canvas');
     canvas.id = 'simStreamCanvas';
     canvas.style.cssText =
-      'display:block;width:100%;height:100%;object-fit:fill;image-rendering:high-quality;';
+      'display:block;width:100%;height:100%;object-fit:contain;image-rendering:high-quality;';
     screenArea.appendChild(canvas);
 
     wrapper.appendChild(screenArea);
