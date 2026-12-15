@@ -22,6 +22,17 @@ public struct StreamConfig: Equatable, Sendable {
         format == .mjpeg ? Self.default.with(fps: 30).with(scale: 2) : Self.default
     }
 
+    /// Where a stream of `format` starts for a screen of `screen` pixels.
+    /// A screen past 4 MP (a 2560×1600 tablet, an unfolded Fold, an iPad
+    /// Pro; every phone, even a Pro Max, stays under) starts at 30 fps:
+    /// each frame gets twice the bits and the host half the encoding, the
+    /// hit taken in motion rather than legibility.
+    public static func `default`(for format: StreamFormat, screen: Size?) -> StreamConfig {
+        let base = Self.default(for: format)
+        guard let screen, screen.width * screen.height > 4_000_000 else { return base }
+        return base.with(fps: min(base.fps, 30))
+    }
+
     /// Returns a copy with the supplied fields replaced. Pass only the
     /// knobs the user is changing; the rest fall through unchanged.
     public func with(fps: Int? = nil, bitrateBps: Int? = nil, scale: Int? = nil) -> StreamConfig {

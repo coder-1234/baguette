@@ -1543,6 +1543,14 @@ struct Server: Sendable {
     /// A device's definition in a bezel it borrows by name — a phone whose
     /// model has no chrome bundled on this Mac. The image URLs carry the
     /// pick in their path, keeping the bezel routes stateless.
+    /// The screen a device was made with, when it says without booting:
+    /// an AVD's `config.ini`. Anything else streams at the full default.
+    static func configuredScreen(of device: any Device) -> Size? {
+        guard device.kind.platform == .android,
+              let pixels = AVDScreen.pixels(ofAVD: device.kind.model) else { return nil }
+        return Size(width: pixels.width, height: pixels.height)
+    }
+
     /// Apple chromes an Android screen can borrow, by their screen's long ÷ short side.
     static let borrowableChromes: [(name: String, ratio: Double)] = [
         ("iPhone 17 Pro Max", 956.0 / 440), ("iPhone 17", 874.0 / 402),
@@ -2026,7 +2034,9 @@ struct Server: Sendable {
         }
 
         let sink = WebSocketFrameSink(outbound: outbound, format: format)
-        let stream = format.makeStream(config: .default(for: format), sink: sink, quality: 0.5, codec: codec)
+        let stream = format.makeStream(
+            config: .default(for: format, screen: Self.configuredScreen(of: device)),
+            sink: sink, quality: 0.5, codec: codec)
         sink.askKeyframes(of: stream)
         let screen = bound.screen
         // One input for the whole session — the paste keystroke must

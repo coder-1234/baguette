@@ -57,4 +57,17 @@ struct StreamConfigTests {
     @Test func `should start an AVCC stream at the full default`() {
         #expect(StreamConfig.default(for: .avcc) == .default)
     }
+
+    @Test func `should start a big screen's stream at 30 frames a second`() {
+        let c = StreamConfig.default(for: .avcc, screen: Size(width: 2076, height: 2152))
+        #expect(c == StreamConfig.default.with(fps: 30))
+    }
+
+    @Test func `should start a phone-sized screen's stream at the full default`() {
+        #expect(StreamConfig.default(for: .avcc, screen: Size(width: 1320, height: 2868)) == .default)
+    }
+
+    @Test func `should start at the full default when the screen size is unknown`() {
+        #expect(StreamConfig.default(for: .avcc, screen: nil) == .default)
+    }
 }
