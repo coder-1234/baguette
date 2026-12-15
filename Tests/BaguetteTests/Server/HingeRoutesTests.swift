@@ -47,7 +47,7 @@ struct HingeRoutesTests {
             deviceType: "iPhone Duo", panels: [.primary, .secondary],
             angle: HingeAngle(degrees: 130), orientation: .landscapeLeft)
         let json = Server.hingeJSON(udid: "U", devices: SimulatorDevices(simulators), chromes: chromes)
-        #expect(json == #"{"ok":true,"foldable":true,"angleDegrees":130.0,"litPanel":"secondary","orientation":"landscape-left"}"#)
+        #expect(json == #"{"ok":true,"foldable":true,"folds":true,"angleDegrees":130.0,"litPanel":"secondary","orientation":"landscape-left"}"#)
     }
 
     @Test func `should report the cover as the lit panel when the foldable is folded`() {
@@ -55,7 +55,7 @@ struct HingeRoutesTests {
             deviceType: "iPhone Duo", panels: [.primary, .secondary],
             angle: HingeAngle(degrees: 3.2), orientation: .portrait)
         let json = Server.hingeJSON(udid: "U", devices: SimulatorDevices(simulators), chromes: chromes)
-        #expect(json == #"{"ok":true,"foldable":true,"angleDegrees":3.2,"litPanel":"primary","orientation":"portrait"}"#)
+        #expect(json == #"{"ok":true,"foldable":true,"folds":true,"angleDegrees":3.2,"litPanel":"primary","orientation":"portrait"}"#)
     }
 
     /// A reading that did not arrive is reported as such, and the panel
@@ -64,7 +64,7 @@ struct HingeRoutesTests {
         let (simulators, chromes) = wiring(
             deviceType: "iPhone Duo", panels: [.primary, .secondary], angle: nil)
         let json = Server.hingeJSON(udid: "U", devices: SimulatorDevices(simulators), chromes: chromes)
-        #expect(json == #"{"ok":true,"foldable":true,"angleDegrees":null,"litPanel":"primary","orientation":null}"#)
+        #expect(json == #"{"ok":true,"foldable":true,"folds":true,"angleDegrees":null,"litPanel":"primary","orientation":null}"#)
     }
 
     /// A phone has nothing to poll; the page reads `foldable:false` and
@@ -73,7 +73,7 @@ struct HingeRoutesTests {
         let (simulators, chromes) = wiring(
             deviceType: "iPhone 17 Pro", panels: [.primary], angle: nil)
         let json = Server.hingeJSON(udid: "U", devices: SimulatorDevices(simulators), chromes: chromes)
-        #expect(json == #"{"ok":true,"foldable":false,"angleDegrees":null,"litPanel":"primary","orientation":null}"#)
+        #expect(json == #"{"ok":true,"foldable":false,"folds":false,"angleDegrees":null,"litPanel":"primary","orientation":null}"#)
     }
 
     @Test func `should find no hinge when the udid is unknown`() {

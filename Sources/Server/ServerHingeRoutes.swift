@@ -120,7 +120,10 @@ extension Server {
         // Every device answers; only one whose bezel has a second panel
         // folds, and only it is asked for its hinge and its phone plane.
         let foldable = chromes.panels(forDeviceName: device.kind.model).contains(.secondary)
-        let hinge = foldable ? try? device.require(.hinge) : nil
+        // An emulated foldable has a hinge but no two-panel bezel: it folds
+        // through a plain button, and the emulator switches its screen.
+        let folds = foldable || (device.kind.platform == .android && device.abilities.names.contains("hinge"))
+        let hinge = folds ? try? device.require(.hinge) : nil
         let angle = hinge?.angle()
         let degrees = angle.map { "\($0.degrees)" } ?? "null"
         let lit = hinge?.litPanel ?? .primary
@@ -129,7 +132,7 @@ extension Server {
         // phone plane carries what Connected Screens reports.
         let orientation = (foldable ? try? device.require(.displays).phone.resolve() : nil)?
             .orientation.map { "\"\($0.wireName)\"" } ?? "null"
-        return #"{"ok":true,"foldable":\#(foldable),"angleDegrees":\#(degrees),"#
+        return #"{"ok":true,"foldable":\#(foldable),"folds":\#(folds),"angleDegrees":\#(degrees),"#
             + #""litPanel":"\#(lit == .primary ? "primary" : "secondary")","orientation":\#(orientation)}"#
     }
 }

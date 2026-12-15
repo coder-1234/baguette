@@ -156,6 +156,9 @@ struct AndroidDevice: Device, BootIdentified {
         abilities.register(.packages) { AdbPackages(serial: serial, adb: adb) }
         abilities.register(.shell) { SubprocessShell.android(serial: serial, adb: adb.executable) }
         abilities.register(.files) { AndroidFiles(serial: serial, adb: adb.executable) }
+        if let avd, AVDScreen.hasHinge(ofAVD: avd) {
+            abilities.register(.hinge) { EmulatorHinge(serial: serial, adb: adb) }
+        }
         return abilities
     }
 }

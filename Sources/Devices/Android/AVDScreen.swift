@@ -20,4 +20,14 @@ public enum AVDScreen {
         let config = AndroidSDKLocation.avdFolder(named: avd).appendingPathComponent("config.ini")
         return (try? String(contentsOf: config, encoding: .utf8)).flatMap(pixels(inConfig:))
     }
+
+    /// A foldable: its config has a hinge sensor (`hw.sensor.hinge = yes`).
+    public static func hasHinge(inConfig text: String) -> Bool {
+        AVDImage.value(of: "hw.sensor.hinge", inConfig: text) == "yes"
+    }
+
+    public static func hasHinge(ofAVD avd: String) -> Bool {
+        let config = AndroidSDKLocation.avdFolder(named: avd).appendingPathComponent("config.ini")
+        return (try? String(contentsOf: config, encoding: .utf8)).map(hasHinge(inConfig:)) ?? false
+    }
 }

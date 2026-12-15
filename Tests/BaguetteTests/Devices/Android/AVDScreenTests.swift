@@ -20,4 +20,13 @@ struct AVDScreenTests {
     @Test func `should know no screen when the config names none`() {
         #expect(AVDScreen.pixels(inConfig: "target=android-36\nhw.lcd.width=1080\n") == nil)
     }
+
+    @Test func `should know a foldable by its hinge sensor`() {
+        #expect(AVDScreen.hasHinge(inConfig: "hw.lcd.width = 1038\nhw.sensor.hinge = yes\n"))
+    }
+
+    @Test func `should know a phone without a hinge sensor folds not`() {
+        #expect(!AVDScreen.hasHinge(inConfig: "hw.sensor.hinge = no\n"))
+        #expect(!AVDScreen.hasHinge(inConfig: "hw.lcd.width = 1080\n"))
+    }
 }

@@ -11,6 +11,7 @@
 // the devices list only when it didn't.
 import { serverDevices as serverDevicesOf } from '../device/devices.js';
 import { AbilityWatch } from '../device/ability-watch.js';
+import { FoldToggle } from '../device/fold-toggle.js';
 import { Families } from '../families/families.js';
 import { panelsOn } from './page-panels.js';
 import { captureControls } from '../capture/capture-controls.js';
@@ -621,6 +622,26 @@ export function devicePage() {
     // through the `/devices/<udid>/orientation?value=...` route;
     // server delegates to `simulator.orientation().set(...)`, which
     // dispatches a device orientation change through the appropriate backend.
+    // Fold / unfold: read the hinge, move it the other way; the button's
+    // title says what the next click does.
+    const foldButton = document.getElementById('nativeFold');
+    const titleFold = (angle) => {
+      if (!foldButton) return;
+      const { label } = FoldToggle.next(angle);
+      foldButton.title = label + ' device';
+      foldButton.setAttribute('aria-label', label + ' device');
+    };
+    if (foldButton) readHinge().then((h) => titleFold(h ? h.angleDegrees : null));
+    actions.on('fold', async () => {
+      const h = await readHinge();
+      const { angle } = FoldToggle.next(h ? h.angleDegrees : null);
+      try {
+        const res = await fetch(FoldToggle.url(udid, angle), { method: 'POST' });
+        if (res.ok) titleFold(angle);
+        else console.warn('[native] fold failed:', res.status);
+      } catch (e) { console.warn('[native] fold failed:', (e && e.message) || e); }
+    });
+
     actions.on('rotate', () => {
       if (!device.orientation) return;
       const value = rotation().next();
