@@ -33,6 +33,9 @@ The server trusts only loopback `Host` / `Origin` values, so a request through a
 | `WS` · `GET` | `/mac/pointer`, `/mac/pointer/:id.png` *with `--share-mac`* | the Mac's pointer shape as it changes, and each shape's image | [mac-screen](features/mac-screen/README.md#input) |
 | `GET` | `/mac-frames.json?width=&height=` | `{frames}`: the installed Mac frames a display of that size fits | [mac-screen](features/mac-screen/README.md#frames) |
 | `GET` | `/devices.json` | `{devices}`: every device of every family, its kind (platform, reality, model, OS), state, abilities and, when it has more to say, a `status` (a Mac display's `Asleep`, `Locked`); what the list page reads | |
+| `GET` | `/templates.json` | `{templates}`: the device types this Mac makes fresh instances of (`id`, `platform`, `model`, `os`). iOS: simulators named `SimMER Template - …`; Android: AVDs with a current, locked `simmer_clean` snapshot. A template is never listed in `/devices.json` as a device to use | [templates](#templates-and-instances) |
+| `POST` | `/templates/:id/instances` | make one instance: `201 {"id"}`. iOS `simctl clone` + boot; Android a read-only copy `<AVD>-<port>` (ports 5600–5680, own scratch folder). `404` unknown template | [templates](#templates-and-instances) |
+| `DELETE` | `/devices/:udid` | remove an instance and what was staged for it (stream, input, motion state); a fixed device is refused | [templates](#templates-and-instances) |
 | `GET` | `/devices/:udid` | focus-mode page, for any device (`/simulators/:udid` serves it too) | [baguette-sdk](features/baguette-sdk/README.md) |
 | `POST` | `/devices/:udid/boot`, `/shutdown` *any device* | boot / shut down | [boot](features/boot/README.md) |
 | `POST` | `/devices/:udid/erase` *simulator, emulator* | shut down and wipe apps, data, media, settings and snapshots; clears its staged camera source; left off | [boot](features/boot/README.md) |
@@ -100,3 +103,13 @@ BAGUETTE_WEB_DIR=Sources/Baguette/Resources/Web baguette serve
 ```
 
 Why the server is shaped this way — thin handlers, no templating, the plugin grant check — is in [ARCHITECTURE.md](ARCHITECTURE.md#server-route-surface).
+
+## Templates and instances
+
+A template is a device kept off and clean; every lease gets its own instance of it, removed when the lease ends, so nothing one user leaves reaches the next. Several instances of one template run at once. Setup (`simmer/setup/macos-host/setup.sh variety`) makes templates; Baguette never does.
+
+- **iOS:** a simulator named `SimMER Template - <type> - <OS>`, booted once by setup. An instance is a `simctl clone` (`SimMER Instance - …`), costing almost no disk.
+- **Android:** an AVD whose `simmer_clean` snapshot is current with its emulator and system image (`simmer_clean.stamp`). An instance runs `-read-only -snapshot simmer_clean -no-snapshot-save` on a free even port from 5600; the AVD is never written. A stale stamp makes the AVD a plain device until setup saves it again.
+- **Fixed devices:** anything else. One lease at a time; erased on release.
+- **Names repeat:** an Android instance is named by its port, so a later instance can reuse `Pixel9-5600`. Per-device state is cleared on create and delete; clients must identify a session by their own lease, not the udid.
+- **Boot cost:** on one Mac the second running simulator boots about four times slower than the first (simmer_4: clone 8 s alone, 47 s beside another; a plain new simulator 35 s → 85 s). This is CoreSimulator, not the clone.
