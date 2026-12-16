@@ -44,6 +44,24 @@ struct AndroidDevicesTests {
         #expect(all.map(\.state) == [.ready])
     }
 
+    @Test func `should name each copy of one AVD by its port, keeping the AVD listed as off, when copies run`() {
+        let fake = FakeDevicectl()
+        fake.output = Data("""
+            List of devices attached
+            emulator-5600          device product:sdk_gphone64_arm64 model:sdk_gphone64_arm64 device:emu64a transport_id:1
+            emulator-5602          device product:sdk_gphone64_arm64 model:sdk_gphone64_arm64 device:emu64a transport_id:2
+
+            """.utf8)
+        let copies = [RunningEmulator(serial: "emulator-5600", avd: "Simmer_API36_Pixel9", port: 8600, token: "a"),
+                      RunningEmulator(serial: "emulator-5602", avd: "Simmer_API36_Pixel9", port: 8602, token: "b")]
+
+        let all = devices(fake, running: copies, installed: ["Simmer_API36_Pixel9"]).all
+
+        #expect(all.map(\.id) == ["Simmer_API36_Pixel9-5600", "Simmer_API36_Pixel9-5602", "Simmer_API36_Pixel9"])
+        #expect(all.map(\.state) == [.ready, .ready, .off])
+        #expect(all.map { $0.abilities.names.contains("removal") } == [true, true, false])
+    }
+
     @Test func `should list an emulator whose AVD is not known yet once its console names it`() {
         let fake = FakeDevicectl()
         fake.output = Self.listing

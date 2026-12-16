@@ -31,6 +31,10 @@ struct SimulatorDevice: Device {
         let sim = simulator
         var abilities = Abilities(device: sim.name)
         abilities.register(.power) { SimulatorPower(simulator: sim) }
+        if SimulatorTemplates.isInstance(named: sim.name) {
+            let udid = sim.udid
+            abilities.register(.removal) { SimulatorRemoval(udid: udid) }
+        }
         abilities.register(.screen) { sim.screen() }
         let platform = DeviceKind.Platform(runtime: sim.runtime)
         let tv = platform == .tvOS

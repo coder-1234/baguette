@@ -1,0 +1,82 @@
+import BaguetteDevice
+import BaguetteDeviceFamilies
+import Foundation
+import HTTPTypes
+import Hummingbird
+import HummingbirdWebSocket
+import NIOCore
+
+/// Fresh instances of a device type, one per lease: made from a template
+/// this Mac keeps, removed for good when the lease ends, so nothing one
+/// user leaves reaches the next.
+extension Server {
+
+    /// `GET /templates.json`                 the types this Mac makes instances of
+    /// `POST /templates/:id/instances`       make one; answers `{"id": …}`
+    /// `DELETE /devices/:udid`               remove an instance, and what was
+    ///                                       staged here for it
+    func registerInstanceRoutes(
+        on router: Router<BasicWebSocketRequestContext>,
+        rejectUntrustedBrowser: @escaping @Sendable (Request) -> Response?
+    ) {
+        let devices = allDevices
+        let templates = templates
+
+        router.get("/templates.json") { _, _ in Self.jsonResponse(Self.templatesJSON(templates)) }
+
+        router.post("/templates/:template/instances") { r, context in
+            if let rejected = rejectUntrustedBrowser(r) { return rejected }
+            let template = context.parameters.get("template") ?? ""
+            switch Self.createInstance(of: template, templates: templates) {
+            case .created(let id):
+                await CameraSourceStaging.shared.clear(udid: id.raw)
+                let body = (try? JSONSerialization.data(withJSONObject: ["id": id.raw])) ?? Data()
+                return Response(status: .created, headers: [.contentType: "application/json"],
+                                body: .init(byteBuffer: ByteBuffer(bytes: body)))
+            case .unknownTemplate: return Self.pluginError("unknown template: \(template)", status: .notFound)
+            case .failed(let message): return Self.pluginError(message, status: .internalServerError)
+            }
+        }
+
+        router.delete("/devices/:udid") { r, context in
+            if let rejected = rejectUntrustedBrowser(r) { return rejected }
+            let udid = context.parameters.get("udid") ?? ""
+            switch Self.removeInstance(udid: udid, devices: devices) {
+            case .ok:
+                await CameraSourceStaging.shared.clear(udid: udid)
+                return Self.okJSON
+            case .unknownDevice: return Self.pluginError("unknown udid: \(udid)", status: .notFound)
+            case .refused(let refusal): return Self.refusal(refusal)
+            case .failed(let message): return Self.pluginError(message, status: .internalServerError)
+            }
+        }
+    }
+
+    enum InstanceOutcome: Equatable {
+        case created(DeviceID)
+        case unknownTemplate
+        case failed(String)
+    }
+
+    static func templatesJSON(_ templates: any Templates) -> String {
+        let data = try! JSONSerialization.data(withJSONObject: ["templates": templates.all.map(\.listing)],
+                                               options: [.sortedKeys])
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    static func createInstance(of template: String, templates: any Templates) -> InstanceOutcome {
+        guard templates.all.contains(where: { $0.id == template }) else { return .unknownTemplate }
+        do { return .created(try templates.create(from: template)) }
+        catch { return .failed(String(describing: error)) }
+    }
+
+    static func removeInstance(udid: String, devices: any Devices) -> PowerOutcome {
+        switch role(.removal, of: udid, in: devices) {
+        case .unknownDevice: return .unknownDevice
+        case .refused(let refusal): return .refused(refusal)
+        case .role(let removal):
+            do { try removal.remove(); return .ok }
+            catch { return .failed(String(describing: error)) }
+        }
+    }
+}

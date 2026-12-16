@@ -43,6 +43,14 @@ struct EmulatorPowerTests {
         Set(try FileManager.default.contentsOfDirectory(atPath: folder.path))
     }
 
+    @Test func `should leave a running copy alone when its AVD is turned off`() throws {
+        let fake = FakeDevicectl()
+
+        try power(serial: "emulator-5600", fake, Launches()).turnOff()
+
+        #expect(fake.arguments.isEmpty)
+    }
+
     @Test func `should turn an emulator on by starting its AVD with no window`() throws {
         let launches = Launches()
 

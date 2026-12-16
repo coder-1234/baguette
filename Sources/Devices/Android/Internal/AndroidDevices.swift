@@ -49,7 +49,8 @@ final class AndroidDevices: Devices, @unchecked Sendable {
             return AndroidDevice(attached: Self.booting(adb, entry), emulator: named,
                                  adb: adb, emulatorTool: emulator)
         }
-        let on = Set(attached.compactMap(\.avd))
+        // A copy runs read-only beside its AVD, which stays off as the template.
+        let on = Set(attached.filter { !$0.isCopy }.compactMap(\.avd))
         let off = installedAVDs().filter { !on.contains($0) }.map {
             AndroidDevice(off: $0, adb: adb, emulatorTool: emulator)
         }
@@ -95,6 +96,17 @@ struct AndroidDevice: Device, BootIdentified {
     let kind: DeviceKind
     /// The emulator's AVD; nil for a phone.
     let avd: String?
+    /// A read-only copy of its AVD, started on a copy port and named by it.
+    let isCopy: Bool
+
+    /// The even console ports read-only copies run on; any other port is the AVD itself.
+    static let copyPorts = stride(from: 5600, through: 5680, by: 2)
+
+    static func copyPort(ofSerial serial: String) -> Int? {
+        guard serial.hasPrefix("emulator-"), let port = Int(serial.dropFirst("emulator-".count)),
+              copyPorts.contains(port) else { return nil }
+        return port
+    }
     private let serial: String?
     private let emulator: RunningEmulator?
     private let adb: AndroidTool
@@ -103,7 +115,9 @@ struct AndroidDevice: Device, BootIdentified {
     /// A device adb lists: an emulator by its AVD when its discovery file names
     /// one, anything else by its serial.
     init(attached entry: AdbListing.Entry, emulator: RunningEmulator?, adb: AndroidTool, emulatorTool: URL?) {
-        id = DeviceID(emulator?.avd ?? entry.serial)
+        let copy = emulator == nil ? nil : Self.copyPort(ofSerial: entry.serial)
+        id = DeviceID(emulator.map { avd in copy.map { "\(avd.avd)-\($0)" } ?? avd.avd } ?? entry.serial)
+        isCopy = copy != nil
         name = emulator?.avd ?? entry.name
         state = entry.state
         kind = DeviceKind(platform: .android, reality: entry.reality, model: emulator?.avd ?? entry.model,
@@ -118,6 +132,7 @@ struct AndroidDevice: Device, BootIdentified {
     /// An installed AVD that isn't running.
     init(off avd: String, adb: AndroidTool, emulatorTool: URL?) {
         id = DeviceID(avd)
+        isCopy = false
         name = avd
         state = .off
         kind = DeviceKind(platform: .android, reality: .emulated, model: avd, os: AVDImage.os(ofAVD: avd))
@@ -137,8 +152,14 @@ struct AndroidDevice: Device, BootIdentified {
         var abilities = Abilities(device: name)
         if let avd, let emulatorTool {
             let adb = adb
-            abilities.register(.power) { EmulatorPower(avd: avd, emulator: emulatorTool, adb: adb,
-                                                       folder: AndroidSDKLocation.avdFolder(named: avd)) }
+            if isCopy, let serial, let port = Self.copyPort(ofSerial: serial) {
+                let copy = EmulatorCopyPower(serial: serial, adb: adb, scratch: EmulatorCopyPower.scratch(port: port))
+                abilities.register(.power) { copy }
+                abilities.register(.removal) { copy }
+            } else {
+                abilities.register(.power) { EmulatorPower(avd: avd, emulator: emulatorTool, adb: adb,
+                                                           folder: AndroidSDKLocation.avdFolder(named: avd)) }
+            }
         }
         guard let emulator, let serial else { return abilities }
         // The screen and touchscreen through the control API, when the

@@ -89,6 +89,8 @@ struct Server: Sendable {
     /// Every device of every kind — what `/devices/:udid/…` resolves. Listed
     /// by `DeviceKinds`, outside the server.
     let allDevices: any Devices
+    /// The device types this Mac makes fresh instances of, one per lease.
+    let templates: any Templates
     /// The live WebRTC (WHEP) viewers: a reference type because a viewer
     /// outlives the request that admitted it, and its control socket and
     /// `DELETE` find it by id.
@@ -116,6 +118,7 @@ struct Server: Sendable {
         twinScreens: TwinScreens = TwinScreens(),
         twinPoses: TwinPoses = TwinPoses(),
         allDevices: any Devices,
+        templates: any Templates = CombinedTemplates([]),
         viewers: WebRTCViewers = WebRTCViewers()
     ) {
         self.viewers = viewers
@@ -126,6 +129,7 @@ struct Server: Sendable {
         self.twinScreens = twinScreens
         self.twinPoses = twinPoses
         self.allDevices = allDevices
+        self.templates = templates
         self.chromes = chromes
         self.macFrames = macFrames
         self.screenShares = screenShares
@@ -217,6 +221,7 @@ struct Server: Sendable {
         registerInterfaceRoutes(on: router, rejectUntrustedBrowser: rejectUntrustedBrowser)
         registerScreenStateRoutes(on: router, rejectUntrustedBrowser: rejectUntrustedBrowser)
         registerPowerRoutes(on: router, rejectUntrustedBrowser: rejectUntrustedBrowser)
+        registerInstanceRoutes(on: router, rejectUntrustedBrowser: rejectUntrustedBrowser)
         registerDeviceListingRoute(on: router, rejectUntrustedBrowser: rejectUntrustedBrowser)
         registerPlaceRoutes(on: router, rejectUntrustedBrowser: rejectUntrustedBrowser)
         registerMacShareRoutes(on: router, rejectUntrustedBrowser: rejectUntrustedBrowser)

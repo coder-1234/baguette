@@ -14,6 +14,13 @@ public struct DeviceKinds: Sendable {
     public var phones: any Devices
     public var androids: any Devices
     public var macs: (any Devices)?
+    /// The device types this Mac makes fresh instances of.
+    public var templates: any Templates
+    private let androidTemplates = AndroidTemplates()
+
+    /// Clears what instances that died unremoved left on disk. Only when
+    /// serving starts: no copy is starting then, so none is mistaken for one.
+    public func sweepLeftovers() { androidTemplates.sweep() }
 
     /// Every family but simulators has a default: phones on a cable through
     /// devicectl, live through `coreDevice` when the host links it
@@ -25,13 +32,15 @@ public struct DeviceKinds: Sendable {
         phones: (any Devices)? = nil,
         coreDevice: CoreDeviceAccess = .absent,
         androids: (any Devices)? = nil,
-        macs: (any Devices)? = nil
+        macs: (any Devices)? = nil,
+        templates: (any Templates)? = nil
     ) {
         self.simulators = simulators
         self.companions = companions
         self.phones = phones ?? CoreDevicePhones(coreDevice: coreDevice)
         self.androids = androids ?? AndroidDevices()
         self.macs = macs
+        self.templates = templates ?? CombinedTemplates([SimulatorTemplates(simulators: simulators), androidTemplates])
     }
 
     /// Simulators, then companion phones, then phones on a cable, then

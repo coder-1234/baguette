@@ -38,6 +38,7 @@ extension ServeCommand {
             coreDevice: .live,
             macs: shareMac ? MacDisplays.onThisMac(madePixels: { screenShares?.pixels(of: $0) }) : nil
         )
+        kinds.sweepLeftovers()
         // DeviceKit's chrome first, then the Mac frames installed here, then —
         // when shared — each Mac display's own look: no frame.
         let frames = MacFrames(folder: macFrames.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? MacFrames.standardFolder)
@@ -60,6 +61,7 @@ extension ServeCommand {
             devices: companions,
             twinScreens: twinScreens,
             allDevices: kinds.devices,
+            templates: kinds.templates,
             viewers: WebRTCViewers(connect: WebRTCViewers.onThisMac(ports: mediaPorts), stun: stun, turn: turn)
         )
         Self.announce(plugins)

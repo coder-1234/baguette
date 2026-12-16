@@ -34,8 +34,11 @@ struct EmulatorPower: Power {
     var running: @Sendable () -> [RunningEmulator] = { RunningEmulator.all() }
     var launch: @Sendable (URL, [String]) throws -> Void = { try DetachedLaunch.run($0, $1) }
 
-    /// adb's serial for this AVD while it runs; nil when it is off.
-    private var serial: String? { running().first { $0.avd == avd }?.serial }
+    /// adb's serial for this AVD while it runs; nil when it is off. Its
+    /// read-only copies run under the same AVD name, and are never it.
+    private var serial: String? {
+        running().first { $0.avd == avd && AndroidDevice.copyPort(ofSerial: $0.serial) == nil }?.serial
+    }
 
     func turnOn() throws {
         if hasStaleSnapshot { try wipe() }
@@ -84,7 +87,7 @@ struct EmulatorPower: Power {
     private var hasStaleSnapshot: Bool { snapshotSaved && !hasCleanSnapshot }
 
     /// The clean snapshot is there and its stamp still matches the SDK and config.
-    private var hasCleanSnapshot: Bool {
+    var hasCleanSnapshot: Bool {
         guard snapshotSaved,
               let saved = try? Data(contentsOf: folder.appendingPathComponent("\(Self.cleanSnapshot).stamp")),
               let now = currentStamp else { return false }
