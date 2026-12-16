@@ -21,6 +21,8 @@ extension Server {
     ) {
         let devices = allDevices
         let templates = templates
+        let inputs = inputs
+        let motionSessions = motionSessions
 
         router.get("/templates.json") { _, _ in Self.jsonResponse(Self.templatesJSON(templates)) }
 
@@ -29,7 +31,7 @@ extension Server {
             let template = context.parameters.get("template") ?? ""
             switch Self.createInstance(of: template, templates: templates) {
             case .created(let id):
-                await CameraSourceStaging.shared.clear(udid: id.raw)
+                await Self.forget(udid: id.raw, inputs: inputs, motion: motionSessions)
                 let body = (try? JSONSerialization.data(withJSONObject: ["id": id.raw])) ?? Data()
                 return Response(status: .created, headers: [.contentType: "application/json"],
                                 body: .init(byteBuffer: ByteBuffer(bytes: body)))
@@ -43,7 +45,7 @@ extension Server {
             let udid = context.parameters.get("udid") ?? ""
             switch Self.removeInstance(udid: udid, devices: devices) {
             case .ok:
-                await CameraSourceStaging.shared.clear(udid: udid)
+                await Self.forget(udid: udid, inputs: inputs, motion: motionSessions)
                 return Self.okJSON
             case .unknownDevice: return Self.pluginError("unknown udid: \(udid)", status: .notFound)
             case .refused(let refusal): return Self.refusal(refusal)
@@ -68,6 +70,16 @@ extension Server {
         guard templates.all.contains(where: { $0.id == template }) else { return .unknownTemplate }
         do { return .created(try templates.create(from: template)) }
         catch { return .failed(String(describing: error)) }
+    }
+
+    /// Drop what this server keeps under `udid`: instance ids come back
+    /// (an Android copy's port), and the next copy must not inherit it.
+    @MainActor
+    static func forget(udid: String, staging: CameraSourceStaging = .shared,
+                       inputs: DeviceInputs, motion: MotionSessions) async {
+        await staging.clear(udid: udid)
+        inputs.letGo(of: DeviceID(udid))
+        motion.end(udid: udid)
     }
 
     static func removeInstance(udid: String, devices: any Devices) -> PowerOutcome {

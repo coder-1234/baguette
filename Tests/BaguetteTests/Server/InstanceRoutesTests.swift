@@ -6,6 +6,13 @@ import Testing
 
 /// Instances made from a template and removed again — the server's side,
 /// with the templates and the device stood in for.
+private final class Made: @unchecked Sendable {
+    private let lock = NSLock()
+    private var made = 0
+    var count: Int { lock.withLock { made } }
+    func add() { lock.withLock { made += 1 } }
+}
+
 @Suite("InstanceRoutes")
 struct InstanceRoutesTests {
     private static let pixel = Template(id: "Simmer_API36_Pixel9", platform: .android, model: "Simmer_API36_Pixel9", os: "Android 16")
@@ -60,6 +67,42 @@ struct InstanceRoutesTests {
 
         #expect(Server.removeInstance(udid: "U", devices: host)
             == .refused(.unable(ability: "removal", device: "Simmer_API36_Pixel9")))
+    }
+
+    @Test @MainActor func `should forget everything kept for an instance's id, so the next copy under it starts clean`() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let staging = CameraSourceStaging(root: root)
+        try await staging.stage(udid: "Pixel-5600", filename: "a.mp4", data: Data([1]))
+        try await staging.stage(udid: "Other-5602", filename: "a.mp4", data: Data([1]))
+        let motion = MotionSessions()
+        _ = motion.session(for: "Pixel-5600") { MockMotion() }
+        let made = Made()
+        let host = routeDevices("Pixel-5600") { $0.register(.touch) { made.add(); return MockTouch() } }
+        let inputs = DeviceInputs()
+        let device = try #require(try host.find(id: "Pixel-5600"))
+        _ = try inputs.input(of: device)
+
+        await Server.forget(udid: "Pixel-5600", staging: staging, inputs: inputs, motion: motion)
+
+        #expect(staging.path(udid: "Pixel-5600") == nil)
+        #expect(staging.path(udid: "Other-5602") != nil)
+        #expect(motion.active(udid: "Pixel-5600") == nil)
+        _ = try inputs.input(of: device)
+        #expect(made.count == 2)
+    }
+
+    @Test @MainActor func `should forget what was kept for a device once it is erased`() async throws {
+        let motion = MotionSessions()
+        _ = motion.session(for: "U") { MockMotion() }
+        let power = MockPower()
+        given(power).erase().willReturn()
+        let host = routeDevices("U") { $0.register(.power) { power } }
+
+        let outcome = await Server.erase(udid: "U", devices: host, inputs: DeviceInputs(), motion: motion)
+
+        #expect(outcome == .ok)
+        #expect(motion.active(udid: "U") == nil)
     }
 
     @Test func `should refuse to remove a device it doesn't know`() {

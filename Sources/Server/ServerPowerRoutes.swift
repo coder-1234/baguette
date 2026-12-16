@@ -43,11 +43,17 @@ extension Server {
             router.post(RouterPath(path)) { r, _ in
                 if let rejected = rejectUntrustedBrowser(r) { return rejected }
                 let udid = Self.udidParam(r)
-                let outcome = Self.applyPower(.erase, udid: udid, devices: devices)
-                if outcome == .ok { await CameraSourceStaging.shared.clear(udid: udid) }
+                let outcome = await Self.erase(udid: udid, devices: devices, inputs: inputs, motion: motionSessions)
                 return Self.powerResponse(outcome, udid: udid)
             }
         }
+    }
+
+    @MainActor static func erase(udid: String, devices: any Devices, inputs: DeviceInputs,
+                                 motion: MotionSessions) async -> PowerOutcome {
+        let outcome = applyPower(.erase, udid: udid, devices: devices)
+        if outcome == .ok { await forget(udid: udid, inputs: inputs, motion: motion) }
+        return outcome
     }
 
     enum PowerVerb { case boot, shutdown, erase }
