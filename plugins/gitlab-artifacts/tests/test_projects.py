@@ -165,6 +165,13 @@ class ProjectTests(unittest.TestCase):
             self.assertIn(detail, result["message"])
         self.assertLessEqual(len(result["message"].encode()), 4096)
 
+    def test_should_name_the_missing_token_permission_and_numeric_id_workaround_when_the_token_cannot_read_projects(self):
+        body = b'{"error":"insufficient_granular_scope","error_description":"Access denied"}'
+        result = self.run_download({"projects/ios%2FPhonePe": (1, body)})
+        self.assertFalse(result["ok"])
+        for detail in ("insufficient_granular_scope", "Project: Read", "numeric project ID"):
+            self.assertIn(detail, result["message"])
+
     def test_should_refuse_malformed_project_metadata_without_downloading(self):
         for value in (b"not JSON", [], {"id": True}, dict(self.project, id="301"), dict(self.project, path_with_namespace=None)):
             with self.subTest(value=value):

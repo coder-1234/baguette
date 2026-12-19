@@ -241,7 +241,15 @@ def gitlab_json(workspace, host, endpoint, env):
                 raise
             size = output.seek(0, os.SEEK_END)
             if status != 0:
-                raise ValueError(f"GitLab project API failed; exit status: {status}; response bytes: {size}; limit: {METADATA_LIMIT}")
+                output.seek(0)
+                stderr.seek(0)
+                code = re.search(rb'"error"\s*:\s*"([a-z_]{1,64})"', output.read(4096) + stderr.read(4096))
+                hint = ""
+                if code and code.group(1) == b"insufficient_granular_scope":
+                    hint = ("; the host GitLab token cannot read project metadata (needs Project: Read). "
+                            "Pass the numeric project ID, which skips this lookup")
+                raise ValueError(f"GitLab project API failed; exit status: {status}; response bytes: {size}; "
+                                 f"limit: {METADATA_LIMIT}" + (f"; GitLab error: {code.group(1).decode()}" if code else "") + hint)
             if size > METADATA_LIMIT:
                 raise ValueError(f"GitLab project metadata exceeds {METADATA_LIMIT} bytes")
             output.seek(0)
