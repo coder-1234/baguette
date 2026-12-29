@@ -25,12 +25,18 @@ extension Server {
         let templates = templates
         let inputs = inputs
         let motionSessions = motionSessions
+        let kindJobs = kindJobs
 
-        router.get("/templates.json") { _, _ in Self.jsonResponse(Self.templatesJSON(templates)) }
+        router.get("/templates.json") { _, _ in
+            Self.jsonResponse(kindJobs.annotate(Self.templatesJSON(templates), list: "templates"))
+        }
 
         router.post("/templates/:template/instances") { r, context in
             if let rejected = rejectUntrustedBrowser(r) { return rejected }
             let template = context.parameters.get("template") ?? ""
+            if kindJobs.changing(template) {
+                return Self.kindResponse(.refused(.changing, "\(template) is being changed; no copies meanwhile"))
+            }
             let buffer = try? await r.body.collect(upTo: 64 * 1024)
             guard let variant = Self.requestedVariant(buffer.map { Data(buffer: $0) } ?? Data()) else {
                 return Self.pluginError("variant must be \"slim\" or \"full\"", status: .badRequest)

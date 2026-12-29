@@ -22,6 +22,8 @@ public enum KindRefusal: String, Error, Equatable, Sendable {
     case nameTaken = "NAME_TAKEN"
     /// Another change is running on this Mac.
     case busy = "BUSY"
+    /// The device already has the opposite change queued or running.
+    case changing = "CHANGING"
     /// A slim AVD: never fixed, made and removed only as a variant.
     case isSlim = "IS_SLIM"
     /// A fixed device: always full, never slimmed.

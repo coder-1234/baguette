@@ -187,14 +187,138 @@ struct KindJobsTests {
         #expect(text.hasSuffix(" kind sim S1 template src=baguette scope=ios:18.6\n"))
     }
 
-    @Test func `should refuse a second change while one runs`() {
-        let changes = MockKindChanges()
-        given(changes).plan(.any, to: .any).willReturn(.plan(KindChangePlan(scope: "android:36") { "x" }))
+    /// A device's plan as the test says it is now.
+    private final class Changes: KindChanges, @unchecked Sendable {
+        private let lock = NSLock()
+        private var _outcome: [String: KindPlanOutcome] = [:]
+        func set(_ id: String, _ outcome: KindPlanOutcome) { lock.withLock { _outcome[id] = outcome } }
+        func plan(_ id: String, to target: DeviceKindTarget) -> KindPlanOutcome {
+            lock.withLock { _outcome[id] ?? .unknown }
+        }
+    }
+
+    private func plan(_ line: String) -> KindPlanOutcome { .plan(KindChangePlan(scope: "ios:18.6") { line }) }
+
+    @Test func `should queue a second change while one runs, and start it when the first ends`() {
+        let changes = Changes(), deferred = Deferred()
+        changes.set("A", plan("a")); changes.set("B", plan("b"))
+        let jobs = KindJobs(changes: changes, log: log(), run: { deferred.add($0) })
+
+        guard case .started(let a) = jobs.start("A", to: .template),
+              case .started(let b) = jobs.start("B", to: .template) else { Issue.record("not queued"); return }
+        #expect(jobs.job(a)?.state == .running)
+        #expect(jobs.job(b)?.state == .pending)
+        #expect(jobs.job(b)?.waiting == "mac_busy")
+        deferred.runAll()
+
+        #expect(jobs.job(a)?.state == .done)
+        #expect(jobs.job(b)?.state == .running)
+    }
+
+    @Test func `should wait while the device is leased, then convert once it is off`() {
+        let changes = Changes()
+        changes.set("S1", .refused(.booted, "S1 is Booted"))
+        let jobs = KindJobs(changes: changes, log: log(), run: { $0() })
+
+        guard case .started(let id) = jobs.start("S1", to: .template) else { Issue.record("not queued"); return }
+        #expect(jobs.job(id)?.state == .pending)
+        #expect(jobs.job(id)?.waiting == "booted")
+
+        changes.set("S1", plan("kind sim S1 template"))
+        jobs.pump()
+
+        #expect(jobs.job(id)?.state == .done)
+    }
+
+    @Test func `should answer the same job for the same change and refuse the opposite one`() {
+        let changes = Changes()
+        changes.set("S1", .refused(.booted, "on"))
         let jobs = KindJobs(changes: changes, log: log(), run: { _ in })
 
+        let first = jobs.start("S1", to: .template)
+
+        #expect(jobs.start("S1", to: .template) == first)
+        guard case .refused(.changing, _) = jobs.start("S1", to: .fixed) else { Issue.record("opposite not refused"); return }
+    }
+
+    @Test func `should refuse the opposite change while one runs, and cancel only a pending one`() {
+        let changes = Changes()
+        changes.set("A", plan("a")); changes.set("B", .refused(.booted, "on"))
+        let jobs = KindJobs(changes: changes, log: log(), run: { _ in })
+
+        guard case .started(let a) = jobs.start("A", to: .template),
+              case .started(let b) = jobs.start("B", to: .fixed) else { Issue.record("not queued"); return }
+
+        guard case .refused(.changing, _) = jobs.start("A", to: .fixed) else { Issue.record("not refused"); return }
+        #expect(jobs.cancel(a) == .running)
+        #expect(jobs.cancel(b) == .cancelled)
+        #expect(jobs.job(b)?.state == .cancelled)
+        #expect(jobs.marks()["B"] == nil)
+    }
+
+    @Test func `should keep its queue across a restart and mark a change cut off as interrupted`() {
+        let changes = Changes(), file = log()
+        changes.set("A", plan("a")); changes.set("B", .refused(.booted, "on"))
+        let before = KindJobs(changes: changes, log: file, run: { _ in }, pid: 1, alive: { _ in false })
+        guard case .started(let a) = before.start("A", to: .template),
+              case .started(let b) = before.start("B", to: .fixed) else { Issue.record("not queued"); return }
+
+        let after = KindJobs(changes: changes, log: file, run: { _ in }, pid: 2, alive: { _ in false })
+
+        #expect(after.job(a)?.state == .interrupted)
+        #expect(after.job(b)?.state == .pending)
+        #expect(after.marks()["A"]?["state"] as? String == "interrupted")
+        guard case .started(let again) = after.start("A", to: .template), again != a else { Issue.record("not asked again"); return }
+        #expect(after.job(a) == nil)
+    }
+
+    @Test func `should wait while setup holds the lock, and take it once setup has gone`() throws {
+        let changes = Changes(), file = log()
+        changes.set("A", plan("a"))
+        let setupAlive = Locked(true)
+        let jobs = KindJobs(changes: changes, log: file, run: { _ in }, pid: 1, alive: { _ in setupAlive.value })
+        try FileManager.default.createDirectory(at: jobs.lockDir, withIntermediateDirectories: true)
+        try Data("4242\n".utf8).write(to: jobs.lockDir.appendingPathComponent("pid"))
+
+        guard case .started(let id) = jobs.start("A", to: .template) else { Issue.record("not queued"); return }
+        #expect(jobs.job(id)?.waiting == "setup")
+
+        setupAlive.value = false
+        jobs.pump()
+
+        #expect(jobs.job(id)?.state == .running)
+        #expect(try String(contentsOf: jobs.lockDir.appendingPathComponent("pid"), encoding: .utf8) == "1\n")
+    }
+
+    @Test func `should mark listed devices with their change`() {
+        let changes = Changes()
+        changes.set("S1", .refused(.booted, "on"))
+        let jobs = KindJobs(changes: changes, log: log(), run: { _ in })
+        _ = jobs.start("S1", to: .template)
+
+        let json = jobs.annotate(#"{"available":[{"udid":"S2"}],"running":[{"udid":"S1"}]}"#, list: "available", "running")
+
+        #expect(json.contains(#""kindChange":{"#))
+        #expect(json.contains(#""state":"pending""#))
+        #expect(json.components(separatedBy: "kindChange").count == 2)
+        #expect(jobs.annotate(#"{"available":[{"udid":"S1"}]}"#, list: "available", "running").contains("kindChange"))
+    }
+
+    @Test func `should refuse an erase or boot of a device being changed now`() async {
+        let changes = Changes()
+        changes.set("A", plan("a"))
+        let jobs = KindJobs(changes: changes, log: log(), run: { _ in })
         _ = jobs.start("A", to: .template)
 
-        #expect(jobs.start("B", to: .template) == .refused(.busy, "another kind change is running on this Mac"))
+        #expect(await jobs.using("A") { 1 } == nil)
+        #expect(await jobs.using("B") { 1 } == 1)
+    }
+
+    private final class Locked<T>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var _value: T
+        init(_ value: T) { _value = value }
+        var value: T { get { lock.withLock { _value } } set { lock.withLock { _value = newValue } } }
     }
 
     @Test func `should report a failed change with what it said, and log nothing`() {
@@ -220,7 +344,9 @@ struct KindJobsTests {
         let jobs = KindJobs(changes: kinds, variants: variants, log: file, run: { deferred.add($0) })
 
         guard case .started(let id) = jobs.start("A", variant: .make(.slim)) else { Issue.record("not started"); return }
-        #expect(jobs.start("B", to: .fixed) == .refused(.busy, "another kind change is running on this Mac"))
+        #expect(jobs.start("B", variant: .make(.slim)) == .refused(.busy, "another change is running on this Mac"))
+        guard case .started(let queued) = jobs.start("B", to: .fixed) else { Issue.record("not queued"); return }
+        #expect(jobs.job(queued)?.state == .pending)
         deferred.runAll()
 
         #expect(jobs.job(id)?.listing["to"] as? String == "make slim")

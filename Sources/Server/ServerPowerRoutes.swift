@@ -20,13 +20,18 @@ extension Server {
         rejectUntrustedBrowser: @escaping @Sendable (Request) -> Response?
     ) {
         let devices = allDevices
+        let kindJobs = kindJobs
 
         for path in Self.deviceRoutes("boot") {
             router.post(RouterPath(path)) { r, _ in
                 if let rejected = rejectUntrustedBrowser(r) { return rejected }
                 let udid = Self.udidParam(r)
-                let outcome = Self.applyPower(.boot, udid: udid, devices: devices)
-                if outcome == .ok { await Self.healAfterBoot(udid: udid, devices: devices) }
+                let used = await kindJobs.using(udid) { () async -> PowerOutcome in
+                    let outcome = Self.applyPower(.boot, udid: udid, devices: devices)
+                    if outcome == .ok { await Self.healAfterBoot(udid: udid, devices: devices) }
+                    return outcome
+                }
+                guard let outcome = used else { return Self.changingResponse(udid) }
                 return Self.powerResponse(outcome, udid: udid)
             }
         }
@@ -43,7 +48,10 @@ extension Server {
             router.post(RouterPath(path)) { r, _ in
                 if let rejected = rejectUntrustedBrowser(r) { return rejected }
                 let udid = Self.udidParam(r)
-                let outcome = await Self.erase(udid: udid, devices: devices, inputs: inputs, motion: motionSessions)
+                let used = await kindJobs.using(udid) {
+                    await Self.erase(udid: udid, devices: devices, inputs: inputs, motion: motionSessions)
+                }
+                guard let outcome = used else { return Self.changingResponse(udid) }
                 return Self.powerResponse(outcome, udid: udid)
             }
         }
@@ -54,6 +62,11 @@ extension Server {
         let outcome = applyPower(.erase, udid: udid, devices: devices)
         if outcome == .ok { await forget(udid: udid, inputs: inputs, motion: motion) }
         return outcome
+    }
+
+    /// 409 `CHANGING`: a kind change of the device runs now.
+    static func changingResponse(_ udid: String) -> Response {
+        kindResponse(.refused(.changing, "\(udid) is being made a template or fixed; try again when it ends"))
     }
 
     enum PowerVerb { case boot, shutdown, erase }

@@ -1,0 +1,411 @@
+import BaguetteDevice
+import Foundation
+
+/// This Mac's kind and variant changes, the source of truth for them: kept in
+/// `kind-changes.json` beside setup's change log, so a restart of Baguette or
+/// of the pool loses none.
+///
+/// A kind change is queued (`pending`) and started once its device is free
+/// (off, no live copies); one change runs at a time on this Mac, under the
+/// `.kind.lock` that `setup.sh make-template`/`make-fixed` take too. A device
+/// has at most one active change: the same change asked again answers the
+/// same job, the opposite one is refused. A change running when Baguette
+/// stopped is `interrupted`; its device stays marked until a change for it is
+/// asked again. Each change that succeeds is appended to setup's log.
+final class KindJobs: @unchecked Sendable {
+    enum State: String, Codable { case pending, running, done, failed, cancelled, interrupted }
+
+    struct Job: Codable, Equatable {
+        let id: String
+        let device: String
+        /// `template`, `fixed`, `make slim`, `remove full`, …
+        let to: String
+        /// A kind change (queued until free) rather than a variant change (now or refused).
+        let kind: Bool
+        var state: State
+        /// Why a pending change hasn't started: `booted`, `live_copies`, `mac_busy`, `setup`.
+        var waiting: String?
+        var error: String?
+        let createdAt: Date
+        var startedAt: Date?
+        var endedAt: Date?
+
+        var active: Bool { state == .pending || state == .running }
+
+        var listing: [String: Any] {
+            var result: [String: Any] = ["id": id, "device": device, "to": to, "state": state.rawValue,
+                                         "createdAt": Self.ms(createdAt)]
+            if let waiting { result["waiting"] = waiting }
+            if let error { result["error"] = error }
+            if let startedAt { result["startedAt"] = Self.ms(startedAt) }
+            if let endedAt { result["endedAt"] = Self.ms(endedAt) }
+            return result
+        }
+
+        /// What the listings say of a device with this change: `{job, to, state, waiting?}`.
+        var mark: [String: Any] {
+            var result: [String: Any] = ["job": id, "to": to, "state": state.rawValue]
+            if let waiting { result["waiting"] = waiting }
+            return result
+        }
+
+        private static func ms(_ date: Date) -> Int { Int(date.timeIntervalSince1970 * 1000) }
+    }
+
+    enum Start: Equatable {
+        case started(String)
+        case already
+        case unknown
+        case refused(KindRefusal, String)
+    }
+
+    enum Cancel: Equatable { case cancelled, unknown, running }
+
+    /// Plan refusals that only mean "not free yet": the change waits.
+    private static let waits: [KindRefusal: String] = [.booted: "booted", .liveCopies: "live_copies", .busy: "mac_busy"]
+    private static let kept: TimeInterval = 3600
+
+    private let changes: any KindChanges
+    private let variants: any VariantChanges
+    private let log: URL
+    private let run: @Sendable (@escaping @Sendable () -> Void) -> Void
+    private let now: @Sendable () -> Date
+    private let pid: Int32
+    private let alive: @Sendable (Int32) -> Bool
+    private let lock = NSLock()
+    /// Serializes `pump`, so only it starts a change and never two at once.
+    private let pumping = NSRecursiveLock()
+    private var jobs: [String: Job] = [:]
+    /// Devices an erase or boot here is using; a change waits for them.
+    private var inUse: [String: Int] = [:]
+    private var ticking = false
+
+    init(changes: any KindChanges,
+         variants: any VariantChanges = CombinedVariantChanges([]),
+         log: URL = KindJobs.defaultLog(),
+         run: @escaping @Sendable (@escaping @Sendable () -> Void) -> Void = { work in Thread.detachNewThread(work) },
+         now: @escaping @Sendable () -> Date = Date.init,
+         pid: Int32 = ProcessInfo.processInfo.processIdentifier,
+         alive: @escaping @Sendable (Int32) -> Bool = { kill($0, 0) == 0 }) {
+        self.changes = changes
+        self.variants = variants
+        self.log = log
+        self.run = run
+        self.now = now
+        self.pid = pid
+        self.alive = alive
+        load()
+    }
+
+    static func defaultLog(environment: [String: String] = ProcessInfo.processInfo.environment) -> URL {
+        if let path = environment["BAGUETTE_CHANGE_LOG"] { return URL(fileURLWithPath: path) }
+        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("simmer-variety/changes.log")
+    }
+
+    private var folder: URL { log.deletingLastPathComponent() }
+    var stateFile: URL { folder.appendingPathComponent("kind-changes.json") }
+    /// A directory, made atomically; `pid` inside names its holder. setup.sh takes it the same way.
+    var lockDir: URL { folder.appendingPathComponent(".kind.lock") }
+
+    // MARK: Asking
+
+    func job(_ id: String) -> Job? { lock.withLock { jobs[id] } }
+
+    /// The active or interrupted kind change of each device that has one.
+    func marks() -> [String: [String: Any]] {
+        lock.withLock {
+            var result: [String: [String: Any]] = [:]
+            for job in jobs.values where job.kind && (job.active || job.state == .interrupted) { result[job.device] = job.mark }
+            return result
+        }
+    }
+
+    func start(_ device: String, to target: DeviceKindTarget) -> Start {
+        let outcome = changes.plan(device, to: target)
+        let result: Start = lock.withLock {
+            expire()
+            if let active = jobs.values.first(where: { $0.kind && $0.device == device && $0.active }) {
+                return active.to == target.rawValue ? .started(active.id)
+                    : .refused(.changing, "\(device) is already being made \(active.to)")
+            }
+            var waiting: String?
+            switch outcome {
+            case .already: return .already
+            case .unknown: return .unknown
+            case .refused(let code, let message):
+                guard let reason = Self.waits[code] else { return .refused(code, message) }
+                waiting = reason
+            case .plan: break
+            }
+            jobs = jobs.filter { !($0.value.device == device && $0.value.state == .interrupted) }
+            let id = UUID().uuidString.lowercased()
+            jobs[id] = Job(id: id, device: device, to: target.rawValue, kind: true, state: .pending, waiting: waiting,
+                           error: nil, createdAt: now(), startedAt: nil, endedAt: nil)
+            save()
+            return .started(id)
+        }
+        if case .started = result { pump() }
+        return result
+    }
+
+    /// Variant changes are never queued: they start now or are refused.
+    func start(_ device: String, variant action: VariantAction) -> Start {
+        pumping.lock()
+        defer { pumping.unlock() }
+        if let busy = busyReason() { return .refused(.busy, busy) }
+        switch variants.plan(device, action) {
+        case .already: return .already
+        case .unknown: return .unknown
+        case .refused(let code, let message): return .refused(code, message)
+        case .plan(let plan):
+            let id = UUID().uuidString.lowercased()
+            lock.withLock {
+                jobs[id] = Job(id: id, device: device, to: action.label, kind: false, state: .pending, waiting: nil,
+                               error: nil, createdAt: now(), startedAt: nil, endedAt: nil)
+            }
+            guard begin(id, plan) else {
+                end(id, .failed, "setup.sh took the lock first")
+                return .refused(.busy, "setup.sh is changing a device on this Mac")
+            }
+            return .started(id)
+        }
+    }
+
+    /// Only a pending change can be cancelled; a running one finishes.
+    func cancel(_ id: String) -> Cancel {
+        lock.withLock {
+            guard let job = jobs[id] else { return .unknown }
+            if job.state == .running { return .running }
+            if job.state == .pending {
+                jobs[id]?.state = .cancelled
+                jobs[id]?.waiting = nil
+                jobs[id]?.endedAt = now()
+                save()
+            }
+            return .cancelled
+        }
+    }
+
+    /// Whether a change runs on, or waits for, `device`: its copies aren't made meanwhile.
+    func changing(_ device: String) -> Bool {
+        lock.withLock { jobs.values.contains { $0.device == device && $0.active } }
+    }
+
+    /// Runs `work` (an erase, a boot) on `device` unless a change of it is running;
+    /// a pending change waits until it ends.
+    func using<T>(_ device: String, _ work: () async -> T) async -> T? {
+        let free: Bool = lock.withLock {
+            guard !jobs.values.contains(where: { $0.device == device && $0.state == .running }) else { return false }
+            inUse[device, default: 0] += 1
+            return true
+        }
+        guard free else { return nil }
+        defer { lock.withLock { inUse[device] = (inUse[device] ?? 1) > 1 ? inUse[device]! - 1 : nil } }
+        return await work()
+    }
+
+    // MARK: Running
+
+    /// Checks pending changes every few seconds: a device's lease ends, its copies go.
+    func startTicking(every interval: TimeInterval = 5) {
+        let first: Bool = lock.withLock { defer { ticking = true }; return !ticking }
+        guard first else { return }
+        Thread.detachNewThread { [self] in
+            while true {
+                Thread.sleep(forTimeInterval: interval)
+                pump()
+            }
+        }
+    }
+
+    /// Starts the oldest pending change whose device is free, if nothing runs here.
+    func pump() {
+        pumping.lock()
+        defer { pumping.unlock() }
+        let pending: [Job] = lock.withLock {
+            jobs.values.filter { $0.kind && $0.state == .pending }.sorted { $0.createdAt < $1.createdAt }
+        }
+        guard !pending.isEmpty else { return }
+        if let busy = busyReason() {
+            note(pending, waiting: busy.hasPrefix("setup") ? "setup" : "mac_busy")
+            return
+        }
+        for job in pending {
+            guard let target = DeviceKindTarget(rawValue: job.to) else { continue }
+            if lock.withLock({ inUse[job.device] != nil }) { note([job], waiting: "booted"); continue }
+            switch changes.plan(job.device, to: target) {
+            case .plan(let plan):
+                _ = begin(job.id, plan)
+                return
+            case .already: end(job.id, .done, nil)
+            case .unknown: end(job.id, .failed, "\(job.device) is no longer on this Mac")
+            case .refused(let code, let message):
+                if let reason = Self.waits[code] { note([job], waiting: reason) } else { end(job.id, .failed, "\(code.rawValue): \(message)") }
+            }
+        }
+    }
+
+    /// Why nothing can start now: a change running here, or setup holding the lock.
+    private func busyReason() -> String? {
+        if lock.withLock({ jobs.values.contains { $0.state == .running } }) { return "another change is running on this Mac" }
+        if let holder = lockHolder(), holder != pid, alive(holder) { return "setup.sh is changing a device on this Mac (pid \(holder))" }
+        return nil
+    }
+
+    @discardableResult
+    private func begin(_ id: String, _ plan: KindChangePlan) -> Bool {
+        guard takeLock() else {
+            lock.withLock { jobs[id]?.waiting = "setup"; save() }
+            return false
+        }
+        lock.withLock {
+            jobs[id]?.state = .running
+            jobs[id]?.waiting = nil
+            jobs[id]?.startedAt = now()
+            save()
+        }
+        run { [self] in
+            do {
+                let line = try plan.run()
+                record(line, scope: plan.scope)
+                end(id, .done, nil)
+            } catch {
+                end(id, .failed, String(describing: error))
+            }
+            releaseLock()
+            pump()
+        }
+        return true
+    }
+
+    private func end(_ id: String, _ state: State, _ error: String?) {
+        lock.withLock {
+            jobs[id]?.state = state
+            jobs[id]?.error = error
+            jobs[id]?.waiting = nil
+            jobs[id]?.endedAt = now()
+            save()
+        }
+    }
+
+    private func note(_ pending: [Job], waiting: String) {
+        lock.withLock {
+            var changed = false
+            for job in pending where jobs[job.id]?.waiting != waiting { jobs[job.id]?.waiting = waiting; changed = true }
+            if changed { save() }
+        }
+    }
+
+    // MARK: The lock setup shares
+
+    private func lockHolder() -> Int32? {
+        guard FileManager.default.fileExists(atPath: lockDir.path) else { return nil }
+        let text = (try? String(contentsOf: lockDir.appendingPathComponent("pid"), encoding: .utf8)) ?? ""
+        return Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+    }
+
+    /// Takes `.kind.lock`, or clears it first when its holder has died.
+    private func takeLock() -> Bool {
+        let fm = FileManager.default
+        try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        for _ in 0..<2 {
+            if (try? fm.createDirectory(at: lockDir, withIntermediateDirectories: false)) != nil {
+                try? Data("\(pid)\n".utf8).write(to: lockDir.appendingPathComponent("pid"))
+                return true
+            }
+            guard let holder = lockHolder(), holder == pid || holder == 0 || !alive(holder) else { return false }
+            try? fm.removeItem(at: lockDir)
+        }
+        return false
+    }
+
+    private func releaseLock() {
+        if lockHolder() == pid { try? FileManager.default.removeItem(at: lockDir) }
+    }
+
+    // MARK: Kept on disk
+
+    private func load() {
+        guard let data = try? Data(contentsOf: stateFile),
+              let saved = try? JSONDecoder.kinds.decode([Job].self, from: data) else { return }
+        for var job in saved {
+            if job.state == .running {
+                job.state = .interrupted
+                job.error = "Baguette stopped during the change; the device may be half changed. Ask for it again."
+                job.endedAt = now()
+            }
+            jobs[job.id] = job
+        }
+        releaseLock()
+        expire()
+        save()
+    }
+
+    /// Drops ended changes after an hour; interrupted ones stay until superseded.
+    private func expire() {
+        let cutoff = now().addingTimeInterval(-Self.kept)
+        jobs = jobs.filter { $0.value.active || $0.value.state == .interrupted || ($0.value.endedAt ?? .distantFuture) > cutoff }
+    }
+
+    /// Caller holds `lock`.
+    private func save() {
+        let fm = FileManager.default
+        try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        let list = jobs.values.sorted { $0.createdAt < $1.createdAt }
+        guard let data = try? JSONEncoder.kinds.encode(list) else { return }
+        try? data.write(to: stateFile, options: .atomic)
+    }
+
+    /// `<time> <line> src=baguette scope=<scope>`: setup's format, so
+    /// `setup.sh variety-revert` and a reader of the log see one history.
+    private func record(_ line: String, scope: String) {
+        let stamp = ISO8601DateFormatter().string(from: now())
+        let entry = "\(stamp) \(line) src=baguette scope=\(scope)\n"
+        let fm = FileManager.default
+        try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        if !fm.fileExists(atPath: log.path) { fm.createFile(atPath: log.path, contents: nil) }
+        guard let handle = try? FileHandle(forWritingTo: log) else { return }
+        defer { try? handle.close() }
+        _ = try? handle.seekToEnd()
+        try? handle.write(contentsOf: Data(entry.utf8))
+    }
+
+    // MARK: Listings
+
+    /// Adds `kindChange` to each item (`udid` or `id`) that has one, in every named list.
+    func annotate(_ json: String, list keys: String...) -> String {
+        let marks = marks()
+        guard !marks.isEmpty, var object = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] else { return json }
+        var changed = false
+        for key in keys {
+            guard let items = object[key] as? [[String: Any]] else { continue }
+            changed = true
+            object[key] = items.map { item in
+                guard let id = (item["udid"] ?? item["id"]) as? String, let mark = marks[id] else { return item }
+                var marked = item
+                marked["kindChange"] = mark
+                return marked
+            }
+        }
+        guard changed else { return json }
+        guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else { return json }
+        return String(decoding: data, as: UTF8.self)
+    }
+}
+
+private extension JSONEncoder {
+    static var kinds: JSONEncoder {
+        let e = JSONEncoder()
+        e.dateEncodingStrategy = .millisecondsSince1970
+        e.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return e
+    }
+}
+
+private extension JSONDecoder {
+    static var kinds: JSONDecoder {
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .millisecondsSince1970
+        return d
+    }
+}

@@ -192,18 +192,18 @@ struct Server: Sendable {
         router.get("/") { _, _ in Self.redirect(to: "/devices") }
         router.get("/devices") { _, _ in Self.staticAsset("sim.html") }
         router.get("/simulators") { _, _ in Self.staticAsset("sim.html") }
-        router.get("/simulators.json") { [simulators] r, _ in
+        router.get("/simulators.json") { [simulators, kindJobs] r, _ in
             if let rejected = rejectUntrustedBrowser(r) { return rejected }
-            return Self.listJSON(simulators)
+            return Self.jsonResponse(kindJobs.annotate(simulators.listJSON, list: "available", "running"))
         }
         // Every device of every family — simulators, emulators, phones — as
         // the list page reads them: kind, OS, state and abilities.
-        router.get("/devices.json") { [allDevices] r, _ in
+        router.get("/devices.json") { [allDevices, kindJobs] r, _ in
             if let rejected = rejectUntrustedBrowser(r) { return rejected }
             return Response(
                 status: .ok,
                 headers: [.contentType: "application/json", .cacheControl: "no-cache"],
-                body: .init(byteBuffer: ByteBuffer(string: allDevices.listJSON))
+                body: .init(byteBuffer: ByteBuffer(string: kindJobs.annotate(allDevices.listJSON, list: "devices")))
             )
         }
 
