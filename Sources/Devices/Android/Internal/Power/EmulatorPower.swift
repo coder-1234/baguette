@@ -94,7 +94,7 @@ struct EmulatorPower: Power {
         return saved == now
     }
 
-    private var currentStamp: Data? {
+    var currentStamp: Data? {
         let config = folder.appendingPathComponent("config.ini")
         guard let ini = try? String(contentsOf: config, encoding: .utf8),
               let sysdir = AVDImage.value(of: "image.sysdir.1", inConfig: ini) else { return nil }

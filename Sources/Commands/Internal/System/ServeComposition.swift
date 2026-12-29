@@ -62,6 +62,7 @@ extension ServeCommand {
             twinScreens: twinScreens,
             allDevices: kinds.devices,
             templates: kinds.templates,
+            kindChanges: kinds.kindChanges,
             viewers: WebRTCViewers(connect: WebRTCViewers.onThisMac(ports: mediaPorts), stun: stun, turn: turn)
         )
         Self.announce(plugins)

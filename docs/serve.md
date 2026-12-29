@@ -35,6 +35,8 @@ The server trusts only loopback `Host` / `Origin` values, so a request through a
 | `GET` | `/devices.json` | `{devices}`: every device of every family, its kind (platform, reality, model, OS), state, abilities and, when it has more to say, a `status` (a Mac display's `Asleep`, `Locked`); what the list page reads | |
 | `GET` | `/templates.json` | `{templates}`: the device types this Mac makes fresh instances of (`id`, `platform`, `model`, `os`). iOS: simulators named `SimMER Template - …`; Android: AVDs with a current, locked `simmer_clean` snapshot. A template is never listed in `/devices.json` as a device to use | [templates](#templates-and-instances) |
 | `POST` | `/templates/:id/instances` | make one instance: `201 {"id"}`. iOS `simctl clone` + boot; Android a read-only copy `<AVD>-<port>` (ports 5600–5680, own scratch folder). `404` unknown template | [templates](#templates-and-instances) |
+| `POST` | `/devices/:udid/kind` `{"to": "template"\|"fixed"}` | make a device a template or a fixed device, as `setup.sh make-template`/`make-fixed`: `202 {"jobId"}`, `200 {"status":"already"}`, `409 {"code"}` (`BOOTED`, `LIVE_COPIES`, `LOW_DISK`, `IS_INSTANCE`, `NAME_TAKEN`, `BUSY`), `404` | [templates](#templates-and-instances) |
+| `GET` | `/kind-jobs/:job` | a kind change: `{id, device, to, state: running\|done\|failed, error?, startedAt, endedAt?}`, kept an hour after it ends | [templates](#templates-and-instances) |
 | `DELETE` | `/devices/:udid` | remove an instance and what was staged for it (stream, input, motion state); a fixed device is refused | [templates](#templates-and-instances) |
 | `GET` | `/devices/:udid` | focus-mode page, for any device (`/simulators/:udid` serves it too) | [baguette-sdk](features/baguette-sdk/README.md) |
 | `POST` | `/devices/:udid/boot`, `/shutdown` *any device* | boot / shut down | [boot](features/boot/README.md) |
@@ -106,7 +108,9 @@ Why the server is shaped this way — thin handlers, no templating, the plugin g
 
 ## Templates and instances
 
-A template is a device kept off and clean; every lease gets its own instance of it, removed when the lease ends, so nothing one user leaves reaches the next. Several instances of one template run at once. Setup (`simmer/setup/macos-host/setup.sh variety`) makes templates; Baguette never does.
+A template is a device kept off and clean; every lease gets its own instance of it, removed when the lease ends, so nothing one user leaves reaches the next. Several instances of one template run at once. Setup (`simmer/setup/macos-host/setup.sh variety`) makes templates. A pool's admin can also change one device's kind with `POST /devices/:udid/kind`, which runs setup's `make-template`/`make-fixed` steps here.
+
+- **Kind changes:** one at a time per Mac, as a job. Refused while the device is on (`BOOTED`), while instances of a template live (`LIVE_COPIES`), and for an Android snapshot without the floor (`BAGUETTE_KIND_MIN_FREE_GB`, default 40) plus 5 GB free (`LOW_DISK`). iOS: erase, rename to `SimMER Template - <name> - <OS>`, boot once, shut down; back: rename. Android: wipe, cold boot on port 5590, save `simmer_clean`, stamp, lock (1–2 min); back: remove snapshot and stamp. Each change that succeeds is appended to setup's log, `~/simmer-variety/changes.log` (`BAGUETTE_CHANGE_LOG`), with `src=baguette`.
 
 - **iOS:** a simulator named `SimMER Template - <type> - <OS>`, booted once by setup. An instance is a `simctl clone` (`SimMER Instance - …`), costing almost no disk.
 - **Android:** an AVD whose `simmer_clean` snapshot is current with its emulator and system image (`simmer_clean.stamp`). An instance runs `-read-only -snapshot simmer_clean -no-snapshot-save` on a free even port from 5600; the AVD is never written. A stale stamp makes the AVD a plain device until setup saves it again.

@@ -16,6 +16,8 @@ public struct DeviceKinds: Sendable {
     public var macs: (any Devices)?
     /// The device types this Mac makes fresh instances of.
     public var templates: any Templates
+    /// Makes a device here a template or a fixed device.
+    public var kindChanges: any KindChanges
     private let androidTemplates = AndroidTemplates()
 
     /// Clears what instances that died unremoved left on disk. Only when
@@ -33,7 +35,8 @@ public struct DeviceKinds: Sendable {
         coreDevice: CoreDeviceAccess = .absent,
         androids: (any Devices)? = nil,
         macs: (any Devices)? = nil,
-        templates: (any Templates)? = nil
+        templates: (any Templates)? = nil,
+        kindChanges: (any KindChanges)? = nil
     ) {
         self.simulators = simulators
         self.companions = companions
@@ -41,6 +44,7 @@ public struct DeviceKinds: Sendable {
         self.androids = androids ?? AndroidDevices()
         self.macs = macs
         self.templates = templates ?? CombinedTemplates([SimulatorTemplates(simulators: simulators), androidTemplates])
+        self.kindChanges = kindChanges ?? CombinedKindChanges([SimulatorKindChanges(simulators: simulators), AndroidKindChanges()])
     }
 
     /// Simulators, then companion phones, then phones on a cable, then
