@@ -12,6 +12,7 @@ For releases prior to this changelog, see the
 
 ### Added
 
+- Slim list adds iPads (iOS 18/26: ~1.2 GB vs 3.6 GB) and iOS 27 phones and iPads (~3.5 GB vs 11.4 GB until macOS 27.3). → [docs](docs/serve.md#slim-and-full)
 - Slim instances (simslim 0.19.1): iPhones on iOS 18.x/26.x run at ~1.2 GB instead of 3.7 GB. `POST /templates/:id/instances` takes `{"variant"}`; listings carry `variant` and `slimTool`; a failed slim lists full; delete removes the tmp folder. → [docs](docs/serve.md#slim-and-full)
 - `baguette fingers` and a `fingers` gesture: one to five fingers at once, so a simulator, foldable or iPhone can take an app's three-finger swipe or four-finger spread; a device without a hand refuses it by name. → [docs](docs/features/touches/README.md#several-fingers)
 - `POST /devices/<udid>/apps` (and `/files`, and drag-and-drop) installs an `.apk` on an Android emulator with `adb install -r`; adb's `INSTALL_FAILED_…` line comes back in `error`, and an `.apk` on iOS or an `.ipa` on Android is refused by name (`422`). → [docs](docs/features/file-upload/README.md)

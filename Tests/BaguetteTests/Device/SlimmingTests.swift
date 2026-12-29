@@ -29,6 +29,20 @@ struct SlimmingTests {
         #expect(!slimming().allows(pixel))
     }
 
+    @Test func `should slim a tablet when the slim list names tablets`() {
+        let list = slimming(#"""
+        {"enabled": true, "tools": {"iOS": {"name": "simslim", "version": "0.19.1", "path": "/opt/simslim"}},
+         "types": [{"platform": "iOS", "formFactor": "phone", "os": ["iOS 27."]},
+                   {"platform": "iOS", "formFactor": "tablet", "os": ["iOS 18.", "iOS 26.", "iOS 27."]}]}
+        """#)
+        let iPadPro = Template(id: "T4", platform: .iOS, model: "iPad Pro 11-inch (M4)", os: "iOS 26.5")
+        let iPhone27 = Template(id: "T5", platform: .iOS, model: "iPhone 17 Pro", os: "iOS 27.0")
+
+        #expect(list.allows(iPadPro))
+        #expect(list.allows(iPhone27))
+        #expect(!list.allows(Self.iPhone18))
+    }
+
     @Test func `should keep every type full when slimming is switched off`() {
         let off = slimming(Self.json.replacingOccurrences(of: "\"enabled\": true", with: "\"enabled\": false"))
 
