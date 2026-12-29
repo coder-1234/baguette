@@ -122,6 +122,7 @@ struct Server: Sendable {
         allDevices: any Devices,
         templates: any Templates = CombinedTemplates([]),
         kindChanges: any KindChanges = CombinedKindChanges([]),
+        variantChanges: any VariantChanges = CombinedVariantChanges([]),
         viewers: WebRTCViewers = WebRTCViewers()
     ) {
         self.viewers = viewers
@@ -133,7 +134,7 @@ struct Server: Sendable {
         self.twinPoses = twinPoses
         self.allDevices = allDevices
         self.templates = templates
-        self.kindJobs = KindJobs(changes: kindChanges)
+        self.kindJobs = KindJobs(changes: kindChanges, variants: variantChanges)
         self.chromes = chromes
         self.macFrames = macFrames
         self.screenShares = screenShares

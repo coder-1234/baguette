@@ -12,6 +12,7 @@ For releases prior to this changelog, see the
 
 ### Added
 
+- Android slim: a type's second AVD `<avd>_slim` (1.5 GB, host GPU, `-lowram`, avdslim 1.0.20), made and removed per Mac with `POST /devices/:id/variant`; its copies take ~3.4 GB of the Mac instead of 5.3 GB, 6 fit where 3 full did. Slim is the default where it exists, `{"variant":"full"}` starts from the full AVD; a slim AVD is never fixed and making a template fixed removes it. Templates list `defaultVariant`, `variants`, `kind`; Android AVDs and copies `baseType`, `role`, `fingerprint`, `diskBytes`; a new instance answers `{"id", "variant", "slimTool"}`. → [docs](docs/serve.md#slim-and-full)
 - Slim list adds iPads (iOS 18/26: ~1.2 GB vs 3.6 GB) and iOS 27 phones and iPads (~3.5 GB vs 11.4 GB until macOS 27.3). → [docs](docs/serve.md#slim-and-full)
 - Slim instances (simslim 0.19.1): iPhones on iOS 18.x/26.x run at ~1.2 GB instead of 3.7 GB. `POST /templates/:id/instances` takes `{"variant"}`; listings carry `variant` and `slimTool`; a failed slim lists full; delete removes the tmp folder. → [docs](docs/serve.md#slim-and-full)
 - `baguette fingers` and a `fingers` gesture: one to five fingers at once, so a simulator, foldable or iPhone can take an app's three-finger swipe or four-finger spread; a device without a hand refuses it by name. → [docs](docs/features/touches/README.md#several-fingers)

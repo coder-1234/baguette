@@ -63,6 +63,7 @@ extension ServeCommand {
             allDevices: kinds.devices,
             templates: kinds.templates,
             kindChanges: kinds.kindChanges,
+            variantChanges: kinds.variantChanges,
             viewers: WebRTCViewers(connect: WebRTCViewers.onThisMac(ports: mediaPorts), stun: stun, turn: turn)
         )
         Self.announce(plugins)

@@ -89,7 +89,7 @@ final class AndroidDevices: Devices, @unchecked Sendable {
 /// Android device can do: an emulator can be turned on and off; one whose
 /// control API answers also has its screen and touchscreen through it, and
 /// its buttons and keys through adb. A phone, nothing yet.
-struct AndroidDevice: Device, BootIdentified {
+struct AndroidDevice: Device, BootIdentified, VariantDescribed, ListingExtras {
     let id: DeviceID
     let name: String
     let state: DeviceState
@@ -114,7 +114,31 @@ struct AndroidDevice: Device, BootIdentified {
 
     /// A device adb lists: an emulator by its AVD when its discovery file names
     /// one, anything else by its serial.
-    init(attached entry: AdbListing.Entry, emulator: RunningEmulator?, adb: AndroidTool, emulatorTool: URL?) {
+    private let slimming: Slimming
+
+    /// Slim when it is a `_slim` AVD or a copy of one.
+    var variant: Variant { avd.map(SlimAVD.isSlim) == true ? .slim : .full }
+    var slimTool: String? { variant == .slim ? slimming.tool(for: .android)?.label : nil }
+
+    /// An emulator's base type, role (template, fixed, instance) and the
+    /// AVD's fingerprint and disk use; nothing for a phone.
+    var listingExtras: [String: Any] {
+        guard let avd else { return [:] }
+        let folder = AndroidSDKLocation.avdFolder(named: avd)
+        let template = FileManager.default.fileExists(atPath: folder.appendingPathComponent("snapshots/\(EmulatorPower.cleanSnapshot)").path)
+        var extras: [String: Any] = ["baseType": SlimAVD.base(of: avd),
+                                     "role": isCopy ? "instance" : (template ? "template" : "fixed")]
+        if FileManager.default.fileExists(atPath: folder.path) {
+            let facts = AVDFacts.read(folder)
+            extras["fingerprint"] = facts.fingerprint
+            extras["diskBytes"] = facts.diskBytes
+        }
+        return extras
+    }
+
+    init(attached entry: AdbListing.Entry, emulator: RunningEmulator?, adb: AndroidTool, emulatorTool: URL?,
+         slimming: Slimming = .standard) {
+        self.slimming = slimming
         let copy = emulator == nil ? nil : Self.copyPort(ofSerial: entry.serial)
         id = DeviceID(emulator.map { avd in copy.map { "\(avd.avd)-\($0)" } ?? avd.avd } ?? entry.serial)
         isCopy = copy != nil
@@ -130,7 +154,8 @@ struct AndroidDevice: Device, BootIdentified {
     }
 
     /// An installed AVD that isn't running.
-    init(off avd: String, adb: AndroidTool, emulatorTool: URL?) {
+    init(off avd: String, adb: AndroidTool, emulatorTool: URL?, slimming: Slimming = .standard) {
+        self.slimming = slimming
         id = DeviceID(avd)
         isCopy = false
         name = avd

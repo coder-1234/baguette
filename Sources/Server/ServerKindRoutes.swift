@@ -33,6 +33,21 @@ extension Server {
             return Self.kindResponse(jobs.start(id, to: to))
         }
 
+        /// `POST /devices/:id/variant` `{"make": "slim"}` | `{"remove": "slim"|"full"}`:
+        /// an Android type's slim AVD made, or one of its AVDs removed, as a
+        /// job polled like a kind change. 409 codes add `IS_SLIM`, `IS_FIXED`,
+        /// `LAST_VARIANT`, `NOT_SLIMMABLE`.
+        router.post("/devices/:udid/variant") { r, context in
+            if let rejected = rejectUntrustedBrowser(r) { return rejected }
+            let id = context.parameters.get("udid") ?? ""
+            let buffer = try? await r.body.collect(upTo: 4 * 1024)
+            guard let action = VariantAction.parse(buffer.map { Data(String(buffer: $0).utf8) } ?? Data()) else {
+                return Self.pluginError("body must be {\"make\": \"slim\"} or {\"remove\": \"slim\" or \"full\"}",
+                                        status: .badRequest)
+            }
+            return Self.kindResponse(jobs.start(id, variant: action))
+        }
+
         router.get("/kind-jobs/:job") { r, context in
             if let rejected = rejectUntrustedBrowser(r) { return rejected }
             guard let job = jobs.job(context.parameters.get("job") ?? "") else {
@@ -72,14 +87,15 @@ final class KindJobs: @unchecked Sendable {
     struct Job {
         let id: String
         let device: String
-        let to: DeviceKindTarget
+        /// `template`, `fixed`, `make slim`, `remove full`, …
+        let to: String
         var state: State
         var error: String?
         let startedAt: Date
         var endedAt: Date?
 
         var listing: [String: Any] {
-            var result: [String: Any] = ["id": id, "device": device, "to": to.rawValue, "state": state.rawValue,
+            var result: [String: Any] = ["id": id, "device": device, "to": to, "state": state.rawValue,
                                          "startedAt": Int(startedAt.timeIntervalSince1970 * 1000)]
             if let error { result["error"] = error }
             if let endedAt { result["endedAt"] = Int(endedAt.timeIntervalSince1970 * 1000) }
@@ -95,6 +111,7 @@ final class KindJobs: @unchecked Sendable {
     }
 
     private let changes: any KindChanges
+    private let variants: any VariantChanges
     private let log: URL
     private let run: @Sendable (@escaping @Sendable () -> Void) -> Void
     private let now: @Sendable () -> Date
@@ -102,10 +119,12 @@ final class KindJobs: @unchecked Sendable {
     private var jobs: [String: Job] = [:]
 
     init(changes: any KindChanges,
+         variants: any VariantChanges = CombinedVariantChanges([]),
          log: URL = KindJobs.defaultLog(),
          run: @escaping @Sendable (@escaping @Sendable () -> Void) -> Void = { work in Thread.detachNewThread(work) },
          now: @escaping @Sendable () -> Date = Date.init) {
         self.changes = changes
+        self.variants = variants
         self.log = log
         self.run = run
         self.now = now
@@ -119,6 +138,14 @@ final class KindJobs: @unchecked Sendable {
     func job(_ id: String) -> Job? { lock.withLock { jobs[id] } }
 
     func start(_ device: String, to target: DeviceKindTarget) -> Start {
+        start(device, action: target.rawValue) { changes.plan(device, to: target) }
+    }
+
+    func start(_ device: String, variant action: VariantAction) -> Start {
+        start(device, action: action.label) { variants.plan(device, action) }
+    }
+
+    private func start(_ device: String, action: String, planned: () -> KindPlanOutcome) -> Start {
         lock.lock()
         let cutoff = now().addingTimeInterval(-3600)
         jobs = jobs.filter { $0.value.endedAt.map { $0 > cutoff } ?? true }
@@ -127,14 +154,14 @@ final class KindJobs: @unchecked Sendable {
             return .refused(.busy, "another kind change is running on this Mac")
         }
         let plan: KindChangePlan
-        switch changes.plan(device, to: target) {
+        switch planned() {
         case .already: lock.unlock(); return .already
         case .unknown: lock.unlock(); return .unknown
         case .refused(let code, let message): lock.unlock(); return .refused(code, message)
         case .plan(let p): plan = p
         }
         let id = UUID().uuidString.lowercased()
-        jobs[id] = Job(id: id, device: device, to: target, state: .running, error: nil, startedAt: now(), endedAt: nil)
+        jobs[id] = Job(id: id, device: device, to: action, state: .running, error: nil, startedAt: now(), endedAt: nil)
         lock.unlock()
         run { [self] in
             do {

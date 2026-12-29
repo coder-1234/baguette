@@ -53,6 +53,18 @@ struct InstanceRoutesTests {
         #expect(Server.requestedVariant(Data("{}".utf8)) == .some(nil))
     }
 
+    @Test func `should answer a new instance's id with the variant it came up as, full when it can't tell`() {
+        let devices = MockDevices()
+        given(devices).find(id: .any).willReturn(nil)
+
+        let body = Server.createdJSON("Simmer_API35-5600", devices: devices)
+
+        #expect(body["id"] as? String == "Simmer_API35-5600")
+        #expect(body["variant"] as? String == "full")
+        #expect(body["slimTool"] is NSNull)
+        #expect(Server.createdJSON("Simmer_API35_slim-5602", devices: devices)["variant"] as? String == "slim")
+    }
+
     @Test func `should refuse a variant it doesn't know`() {
         #expect(Server.requestedVariant(Data(#"{"variant":"tiny"}"#.utf8)) == nil)
     }

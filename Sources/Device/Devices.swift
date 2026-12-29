@@ -114,6 +114,7 @@ public extension Device {
         let variantOf = self as? any VariantDescribed
         result["variant"] = (variantOf?.variant ?? .full).rawValue
         result["slimTool"] = (variantOf?.variant == .slim ? variantOf?.slimTool : nil) ?? NSNull()
+        for (key, value) in (self as? any ListingExtras)?.listingExtras ?? [:] where result[key] == nil { result[key] = value }
         return result
     }
 }

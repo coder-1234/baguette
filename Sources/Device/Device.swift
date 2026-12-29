@@ -29,6 +29,12 @@ public protocol VariantDescribed {
     var slimTool: String? { get }
 }
 
+/// A device with more to say in its listing than every device does: an
+/// Android AVD's base type, role, fingerprint and disk use.
+public protocol ListingExtras {
+    var listingExtras: [String: Any] { get }
+}
+
 /// A device that says which boot it is in: an emulator restarted under the
 /// same id is another boot, and what reached the last one (an input's
 /// connection and credentials) doesn't reach this one.

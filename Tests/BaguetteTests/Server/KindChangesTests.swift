@@ -211,6 +211,23 @@ struct KindJobsTests {
         #expect(!FileManager.default.fileExists(atPath: file.path))
     }
 
+    @Test func `should run a variant change as a job beside kind changes, one at a time`() throws {
+        let kinds = MockKindChanges()
+        given(kinds).plan(.any, to: .any).willReturn(.plan(KindChangePlan(scope: "android:35") { "x" }))
+        let variants = MockVariantChanges()
+        given(variants).plan(.any, .any).willReturn(.plan(KindChangePlan(scope: "android:35") { "variant avd A_slim made from A" }))
+        let deferred = Deferred(), file = log()
+        let jobs = KindJobs(changes: kinds, variants: variants, log: file, run: { deferred.add($0) })
+
+        guard case .started(let id) = jobs.start("A", variant: .make(.slim)) else { Issue.record("not started"); return }
+        #expect(jobs.start("B", to: .fixed) == .refused(.busy, "another kind change is running on this Mac"))
+        deferred.runAll()
+
+        #expect(jobs.job(id)?.listing["to"] as? String == "make slim")
+        #expect(jobs.job(id)?.state == .done)
+        #expect(try String(contentsOf: file, encoding: .utf8).hasSuffix(" variant avd A_slim made from A src=baguette scope=android:35\n"))
+    }
+
     @Test func `should answer refusals with their code and 409`() {
         let response = Server.kindResponse(.refused(.booted, "on"))
 

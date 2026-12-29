@@ -38,13 +38,19 @@ struct AndroidKindChanges: KindChanges {
               let ini = try? String(contentsOf: dir.appendingPathComponent("config.ini"), encoding: .utf8) else { return .unknown }
         let api = Self.api(inConfig: ini)
         let scope = "android:\(api)"
-        let mine = running().filter { $0.avd == id }
+        let clean = dir.appendingPathComponent("snapshots/\(EmulatorPower.cleanSnapshot)")
+        if SlimAVD.isSlim(id) {
+            if target == .template, FileManager.default.fileExists(atPath: clean.path) { return .already }
+            return .refused(.isSlim, "\(id) is a slim AVD: it is never fixed, and made only by make-slim")
+        }
+        let slim = SlimAVD.slim(of: id), slimDir = folder(slim)
+        let hasSlim = slimDir != dir && FileManager.default.fileExists(atPath: slimDir.path)
+        let mine = running().filter { $0.avd == id || (target == .fixed && hasSlim && $0.avd == slim) }
         if mine.contains(where: { AndroidDevice.copyPort(ofSerial: $0.serial) != nil }) {
             return .refused(.liveCopies, "copies of \(id) are running")
         }
         if !mine.isEmpty { return .refused(.booted, "\(id) is running (leased or in use)") }
         let power = power(id, emulator, adb)
-        let clean = dir.appendingPathComponent("snapshots/\(EmulatorPower.cleanSnapshot)")
         let stamp = dir.appendingPathComponent("\(EmulatorPower.cleanSnapshot).stamp")
         switch target {
         case .fixed:
@@ -53,7 +59,9 @@ struct AndroidKindChanges: KindChanges {
                 try Self.writable(clean)
                 try FileManager.default.removeItem(at: clean)
                 try? FileManager.default.removeItem(at: stamp)
-                return "kind avd \(id) fixed"
+                guard hasSlim else { return "kind avd \(id) fixed" }
+                try Self.removeAVD(slim, folder: slimDir)
+                return "kind avd \(id) fixed (removed \(slim))"
             })
         case .template:
             if power.hasCleanSnapshot { return .already }
@@ -61,7 +69,10 @@ struct AndroidKindChanges: KindChanges {
                 return .refused(.busy, "port \(Self.snapshotPort) is in use by another snapshot")
             }
             if let short = shortfall(Self.snapshotNeed) { return .refused(.lowDisk, short) }
-            return .plan(KindChangePlan(scope: scope) { try snapshot(id, dir: dir, power: power, emulator: emulator, adb: adb) })
+            return .plan(KindChangePlan(scope: scope) {
+                try snapshot(id, dir: dir, power: power, emulator: emulator, adb: adb)
+                return "kind avd \(id) template"
+            })
         }
     }
 
@@ -72,26 +83,43 @@ struct AndroidKindChanges: KindChanges {
         return String(sysdir[range.upperBound...].prefix(while: \.isNumber))
     }
 
-    private func snapshot(_ avd: String, dir: URL, power: EmulatorPower, emulator: URL, adb: AndroidTool) throws -> String {
+    /// Removes an AVD: its folder and the `<name>.ini` beside it.
+    static func removeAVD(_ name: String, folder: URL) throws {
+        let fm = FileManager.default
+        if fm.fileExists(atPath: folder.path) {
+            try writable(folder)
+            try fm.removeItem(at: folder)
+        }
+        let ini = folder.deletingLastPathComponent().appendingPathComponent("\(name).ini")
+        if fm.fileExists(atPath: ini.path) { try fm.removeItem(at: ini) }
+    }
+
+    /// Boots `avd` cold on the snapshot port, runs `booted` on it, saves it
+    /// as `simmer_clean`, stamps and locks it, and saves its fingerprint.
+    /// `wipe` first removes its user data, as a template made from scratch.
+    func snapshot(_ avd: String, dir: URL, power: EmulatorPower, emulator: URL, adb: AndroidTool,
+                  wipe: Bool = true, options: [String] = [], booted: (String) throws -> Void = { _ in }) throws {
         let fm = FileManager.default
         let snapshots = dir.appendingPathComponent("snapshots")
         if fm.fileExists(atPath: snapshots.path) { try Self.writable(snapshots) }
-        for name in EmulatorPower.wiped + ["\(EmulatorPower.cleanSnapshot).stamp"] {
+        for name in (wipe ? EmulatorPower.wiped : ["snapshots"]) + ["\(EmulatorPower.cleanSnapshot).stamp"] {
             let item = dir.appendingPathComponent(name)
             if fm.fileExists(atPath: item.path) { try fm.removeItem(at: item) }
         }
         let serial = "emulator-\(Self.snapshotPort)"
-        try launch(emulator, ["-avd", avd, "-no-window", "-no-audio", "-no-boot-anim", "-port", "\(Self.snapshotPort)"])
+        try launch(emulator, ["-avd", avd, "-no-window", "-no-audio", "-no-boot-anim", "-port", "\(Self.snapshotPort)"] + options)
         let stop = { _ = try? adb.runAndWait(["-s", serial, "emu", "kill"]) }
-        var booted = false
+        var didBoot = false
         let deadline = Date().addingTimeInterval(bootWait)
         while Date() < deadline {
             let out = (try? adb.runAndWait(["-s", serial, "shell", "getprop", "sys.boot_completed"])) ?? Data()
-            if String(decoding: out, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) == "1" { booted = true; break }
+            if String(decoding: out, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) == "1" { didBoot = true; break }
             pause(5)
         }
-        guard booted else { stop(); throw AndroidKindChangeError.didNotBoot(avd: avd) }
+        guard didBoot else { stop(); throw AndroidKindChangeError.didNotBoot(avd: avd) }
+        do { try booted(serial) } catch { stop(); throw error }
         pause(20)
+        AVDFacts.save(of: serial, adb: adb, into: dir)
         do { _ = try adb.waiting(upTo: 300).runAndWait(["-s", serial, "emu", "avd", "snapshot", "save", EmulatorPower.cleanSnapshot]) }
         catch { stop(); throw error }
         stop()
@@ -102,7 +130,6 @@ struct AndroidKindChanges: KindChanges {
         guard fm.fileExists(atPath: saved.path), let stamp = power.currentStamp else { throw AndroidKindChangeError.notSaved(avd: avd) }
         try stamp.write(to: dir.appendingPathComponent("\(EmulatorPower.cleanSnapshot).stamp"))
         try Self.readOnly(saved)
-        return "kind avd \(avd) template"
     }
 
     /// `chmod -R u+w`: setup locks a saved snapshot read-only.
@@ -128,11 +155,13 @@ struct AndroidKindChanges: KindChanges {
 enum AndroidKindChangeError: Error, Equatable, CustomStringConvertible {
     case didNotBoot(avd: String)
     case notSaved(avd: String)
+    case slimFailed(code: Int32, said: String)
 
     var description: String {
         switch self {
         case .didNotBoot(let avd): "\(avd) did not boot"
         case .notSaved(let avd): "snapshot of \(avd) not saved"
+        case .slimFailed(let code, let said): "avdslim failed (exit \(code)): \(said)"
         }
     }
 }

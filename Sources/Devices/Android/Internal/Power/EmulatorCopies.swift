@@ -53,7 +53,8 @@ struct EmulatorCopies: Sendable {
         if fm.fileExists(atPath: folder.path) { try fm.removeItem(at: folder) }
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
         try launch(emulator, ["-avd", avd, "-read-only", "-snapshot", EmulatorPower.cleanSnapshot, "-no-snapshot-save",
-                              "-no-window", "-no-audio", "-port", "\(port)", "-grpc", "\(port + 3000)", "-grpc-use-token"],
+                              "-no-window", "-no-audio", "-port", "\(port)", "-grpc", "\(port + 3000)", "-grpc-use-token"]
+                              + (SlimAVD.isSlim(avd) ? SlimAVD.options : []),
                    ["ANDROID_TMP": folder.path])
         return DeviceID("\(avd)-\(port)")
     }

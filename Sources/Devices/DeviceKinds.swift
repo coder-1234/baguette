@@ -18,6 +18,8 @@ public struct DeviceKinds: Sendable {
     public var templates: any Templates
     /// Makes a device here a template or a fixed device.
     public var kindChanges: any KindChanges
+    /// Makes or removes a template type's slim or full variant here.
+    public var variantChanges: any VariantChanges
     private let androidTemplates = AndroidTemplates()
 
     /// Clears what instances that died unremoved left on disk. Only when
@@ -36,7 +38,8 @@ public struct DeviceKinds: Sendable {
         androids: (any Devices)? = nil,
         macs: (any Devices)? = nil,
         templates: (any Templates)? = nil,
-        kindChanges: (any KindChanges)? = nil
+        kindChanges: (any KindChanges)? = nil,
+        variantChanges: (any VariantChanges)? = nil
     ) {
         self.simulators = simulators
         self.companions = companions
@@ -45,6 +48,7 @@ public struct DeviceKinds: Sendable {
         self.macs = macs
         self.templates = templates ?? CombinedTemplates([SimulatorTemplates(simulators: simulators), androidTemplates])
         self.kindChanges = kindChanges ?? CombinedKindChanges([SimulatorKindChanges(simulators: simulators), AndroidKindChanges()])
+        self.variantChanges = variantChanges ?? CombinedVariantChanges([AndroidVariantChanges()])
     }
 
     /// Simulators, then companion phones, then phones on a cable, then

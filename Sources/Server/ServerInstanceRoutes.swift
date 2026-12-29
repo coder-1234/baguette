@@ -13,7 +13,8 @@ extension Server {
 
     /// `GET /templates.json`                 the types this Mac makes instances of
     /// `POST /templates/:id/instances`       make one (`{"variant": "slim"|"full"}`,
-    ///                                       default the template's); answers `{"id": …}`
+    ///                                       default the template's); answers
+    ///                                       `{"id": …, "variant": "slim"|"full", "slimTool": …}`
     /// `DELETE /devices/:udid`               remove an instance, and what was
     ///                                       staged here for it
     func registerInstanceRoutes(
@@ -37,7 +38,7 @@ extension Server {
             switch Self.createInstance(of: template, variant: variant, templates: templates) {
             case .created(let id):
                 await Self.forget(udid: id.raw, inputs: inputs, motion: motionSessions)
-                let body = (try? JSONSerialization.data(withJSONObject: ["id": id.raw])) ?? Data()
+                let body = (try? JSONSerialization.data(withJSONObject: Self.createdJSON(id, devices: devices))) ?? Data()
                 return Response(status: .created, headers: [.contentType: "application/json"],
                                 body: .init(byteBuffer: ByteBuffer(bytes: body)))
             case .unknownTemplate: return Self.pluginError("unknown template: \(template)", status: .notFound)
@@ -57,6 +58,17 @@ extension Server {
             case .failed(let message): return Self.pluginError(message, status: .internalServerError)
             }
         }
+    }
+
+    /// `{"id", "variant", "slimTool"}`: what the lease got, so an agent
+    /// told nothing about variants still learns it is on a slim device.
+    static func createdJSON(_ id: DeviceID, devices: any Devices) -> [String: Any] {
+        // An emulator copy isn't listed until adb sees it: its slim AVD's name says.
+        let described = (try? devices.find(id: id)) as? any VariantDescribed
+        let slimCopy = described == nil && id.raw.range(of: "_slim-[0-9]+$", options: .regularExpression) != nil
+        let variant = described?.variant ?? (slimCopy ? .slim : .full)
+        let tool = described?.slimTool ?? (slimCopy ? Slimming.standard.tool(for: .android)?.label : nil)
+        return ["id": id.raw, "variant": variant.rawValue, "slimTool": (variant == .slim ? tool : nil) ?? NSNull()]
     }
 
     enum InstanceOutcome: Equatable {

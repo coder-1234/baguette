@@ -10,19 +10,38 @@ public struct Template: Equatable, Sendable {
     public let platform: DeviceKind.Platform
     public let model: String
     public let os: String?
-    /// What a new copy comes up as when the lease doesn't say.
+    /// iOS: what a new copy comes up as when the lease doesn't say. Android:
+    /// what this AVD itself is — a `<name>_slim` AVD is slim.
     public let variant: Variant
     /// The tool a slim copy is made with (`simslim@0.19.1`); nil when full.
     public let slimTool: String?
+    /// What a new copy comes up as when the lease doesn't say.
+    public let defaultVariant: Variant
+    /// The variants a lease can ask this template for.
+    public let variants: [Variant]
+    /// Android: the full AVD's name, the same for a type's slim and full AVD.
+    public let baseType: String?
+    /// Android: the AVD's size on disk.
+    public let diskBytes: Int64?
+    /// Android: the system image, the Play services version and a hash of
+    /// the installed apps, as setup saved them.
+    public let fingerprint: [String: String]?
 
     public init(id: String, platform: DeviceKind.Platform, model: String, os: String?,
-                variant: Variant = .full, slimTool: String? = nil) {
+                variant: Variant = .full, slimTool: String? = nil, defaultVariant: Variant? = nil,
+                variants: [Variant]? = nil, baseType: String? = nil, diskBytes: Int64? = nil,
+                fingerprint: [String: String]? = nil) {
         self.id = id
         self.platform = platform
         self.model = model
         self.os = os
         self.variant = variant
         self.slimTool = variant == .slim ? slimTool : nil
+        self.defaultVariant = defaultVariant ?? variant
+        self.variants = variants ?? (variant == .slim ? [.slim, .full] : [.full])
+        self.baseType = baseType
+        self.diskBytes = diskBytes
+        self.fingerprint = fingerprint
     }
 
     public var listing: [String: Any] {
@@ -31,6 +50,12 @@ public struct Template: Equatable, Sendable {
         if let formFactor = FormFactor.of(model, id) { result["formFactor"] = formFactor.rawValue }
         result["variant"] = variant.rawValue
         result["slimTool"] = slimTool ?? NSNull()
+        result["defaultVariant"] = defaultVariant.rawValue
+        result["variants"] = variants.map(\.rawValue)
+        result["kind"] = "template"
+        if let baseType { result["baseType"] = baseType }
+        if let diskBytes { result["diskBytes"] = diskBytes }
+        if let fingerprint { result["fingerprint"] = fingerprint }
         return result
     }
 }

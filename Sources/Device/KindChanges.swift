@@ -22,6 +22,14 @@ public enum KindRefusal: String, Error, Equatable, Sendable {
     case nameTaken = "NAME_TAKEN"
     /// Another change is running on this Mac.
     case busy = "BUSY"
+    /// A slim AVD: never fixed, made and removed only as a variant.
+    case isSlim = "IS_SLIM"
+    /// A fixed device: always full, never slimmed.
+    case isFixed = "IS_FIXED"
+    /// The type's only AVD on this Mac.
+    case lastVariant = "LAST_VARIANT"
+    /// Not on this Mac's slim list, or no slimming tool here.
+    case notSlimmable = "NOT_SLIMMABLE"
 }
 
 /// A change checked and ready to run. `run` does the work and answers the
@@ -86,5 +94,51 @@ public enum KindChangeDisk {
     public static func shortfall(need: Int, free: Int? = freeGB(), floor: Int = floorGB()) -> String? {
         guard let free else { return nil }
         return free >= floor + need ? nil : "\(free) GB free < \(floor) GB floor + \(need) GB"
+    }
+}
+
+/// Making or removing one variant of a template type on this Mac:
+/// `{"make": "slim"}` or `{"remove": "slim"|"full"}`.
+public enum VariantAction: Equatable, Sendable {
+    case make(Variant)
+    case remove(Variant)
+
+    /// Only slim is made; a full AVD is setup's.
+    public static func parse(_ body: Data) -> VariantAction? {
+        guard let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] else { return nil }
+        if let made = (json["make"] as? String).flatMap(Variant.init(rawValue:)), made == .slim { return .make(made) }
+        if let removed = (json["remove"] as? String).flatMap(Variant.init(rawValue:)) { return .remove(removed) }
+        return nil
+    }
+
+    /// `make slim`, `remove full`: what a job's listing says it does.
+    public var label: String {
+        switch self {
+        case .make(let v): "make \(v.rawValue)"
+        case .remove(let v): "remove \(v.rawValue)"
+        }
+    }
+}
+
+/// One family's variant changes.
+@Mockable
+public protocol VariantChanges: Sendable {
+    /// Checks whether `action` can be done to `id` now; does nothing yet.
+    func plan(_ id: String, _ action: VariantAction) -> KindPlanOutcome
+}
+
+/// Every family's; the first that knows the device answers.
+public struct CombinedVariantChanges: VariantChanges {
+    private let sources: [any VariantChanges]
+
+    public init(_ sources: [any VariantChanges]) { self.sources = sources }
+
+    public func plan(_ id: String, _ action: VariantAction) -> KindPlanOutcome {
+        for source in sources {
+            let outcome = source.plan(id, action)
+            if case .unknown = outcome { continue }
+            return outcome
+        }
+        return .unknown
     }
 }
