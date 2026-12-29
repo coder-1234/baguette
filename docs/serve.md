@@ -33,8 +33,8 @@ The server trusts only loopback `Host` / `Origin` values, so a request through a
 | `WS` · `GET` | `/mac/pointer`, `/mac/pointer/:id.png` *with `--share-mac`* | the Mac's pointer shape as it changes, and each shape's image | [mac-screen](features/mac-screen/README.md#input) |
 | `GET` | `/mac-frames.json?width=&height=` | `{frames}`: the installed Mac frames a display of that size fits | [mac-screen](features/mac-screen/README.md#frames) |
 | `GET` | `/devices.json` | `{devices}`: every device of every family, its kind (platform, reality, model, OS), state, abilities and, when it has more to say, a `status` (a Mac display's `Asleep`, `Locked`); what the list page reads | |
-| `GET` | `/templates.json` | `{templates}`: the device types this Mac makes fresh instances of (`id`, `platform`, `model`, `os`). iOS: simulators named `SimMER Template - …`; Android: AVDs with a current, locked `simmer_clean` snapshot. A template is never listed in `/devices.json` as a device to use | [templates](#templates-and-instances) |
-| `POST` | `/templates/:id/instances` | make one instance: `201 {"id"}`. iOS `simctl clone` + boot; Android a read-only copy `<AVD>-<port>` (ports 5600–5680, own scratch folder). `404` unknown template | [templates](#templates-and-instances) |
+| `GET` | `/templates.json` | `{templates}`: the device types this Mac makes fresh instances of (`id`, `platform`, `model`, `os`, `formFactor`, `variant`: the variant a new instance gets by default, `slimTool`: `simslim@0.19.1` when slim, else `null`). iOS: simulators named `SimMER Template - …`; Android: AVDs with a current, locked `simmer_clean` snapshot. A template is never listed in `/devices.json` as a device to use | [templates](#templates-and-instances) |
+| `POST` | `/templates/:id/instances` | make one instance, body `{"variant": "slim"\|"full"}` optional (default: the template's): `201 {"id"}`; `400` an unknown variant. iOS `simctl clone` + boot; Android a read-only copy `<AVD>-<port>` (ports 5600–5680, own scratch folder). `404` unknown template | [templates](#templates-and-instances) |
 | `POST` | `/devices/:udid/kind` `{"to": "template"\|"fixed"}` | make a device a template or a fixed device, as `setup.sh make-template`/`make-fixed`: `202 {"jobId"}`, `200 {"status":"already"}`, `409 {"code"}` (`BOOTED`, `LIVE_COPIES`, `LOW_DISK`, `IS_INSTANCE`, `NAME_TAKEN`, `BUSY`), `404` | [templates](#templates-and-instances) |
 | `GET` | `/kind-jobs/:job` | a kind change: `{id, device, to, state: running\|done\|failed, error?, startedAt, endedAt?}`, kept an hour after it ends | [templates](#templates-and-instances) |
 | `DELETE` | `/devices/:udid` | remove an instance and what was staged for it (stream, input, motion state); a fixed device is refused | [templates](#templates-and-instances) |
@@ -117,3 +117,151 @@ A template is a device kept off and clean; every lease gets its own instance of 
 - **Fixed devices:** anything else. One lease at a time; erased on release.
 - **Names repeat:** an Android instance is named by its port, so a later instance can reuse `Pixel9-5600`. Per-device state is cleared on create and delete; clients must identify a session by their own lease, not the udid.
 - **Boot cost:** on one Mac the second running simulator boots about four times slower than the first (simmer_4: clone 8 s alone, 47 s beside another; a plain new simulator 35 s → 85 s). This is CoreSimulator, not the clone.
+
+### Slim and full
+
+A slim instance runs with the background services a test doesn't need switched off, so a Mac holds about twice as many. Every listing (`/devices.json`, `/simulators.json`, `/templates.json`) carries `"variant": "slim"|"full"` and `"slimTool"` (`"simslim@0.19.1"`, or `null` when full). A device's variant is read from what was actually applied, never assumed: a copy whose slimming failed lists as `full`.
+
+- **The slim list** is `~/.baguette/slim.json` (`$BAGUETTE_HOME/slim.json`), written by `setup.sh slim` and read when Baguette starts: `enabled`, a tool per platform (name, pinned version, path, profile) and the types that may be slimmed (platform, form factor, OS prefixes). A type not on the list, a platform without a tool, a missing or unreadable file all mean full. `"enabled": false` (`SLIM_ENABLED=0 setup.sh slim <host>`) is the kill switch: every new instance is full.
+- **iOS:** between `simctl clone` and boot, `simslim on <clone> --no-boot --profile ~/.baguette/slim-ios-profile.json` (30 s limit). The setting is kept per UDID in `/private/var/tmp/com.apple.CoreSimulator.SimDevice.<udid>/disabled.plist`, so templates are never slimmed and a clone never inherits it. If it fails, a warning is logged and the instance boots full. Removing an instance also removes that folder. Slim list today: iPhones on iOS 18.x and 26.x.
+- **Asked for full:** always honoured, a template on the slim list still makes a full copy. A lease asking for `slim` of a type not on the list gets `full`.
+
+The iOS profile is `{"except":["photos","web","store","pim"],"keep":["com.apple.apsd"]}`: push, in-app purchase, App Store, Safari/WebKit, photos, contacts, calendar, keychain (local), deeplinks and universal links keep working; iCloud Keychain sync (`com.apple.akd`) does not. It switches off these 133 launchd services:
+
+<details><summary>iOS services switched off</summary>
+
+- `com.apple.ClipServices.clipserviced`
+- `com.apple.FamilyControlsAgent`
+- `com.apple.GameController.gamecontrollerd`
+- `com.apple.MapKit.SnapshotService`
+- `com.apple.Maps.geocorrectiond`
+- `com.apple.Maps.mapspushd`
+- `com.apple.Maps.mapssyncd`
+- `com.apple.PosterBoard`
+- `com.apple.RemoteManagementAgent`
+- `com.apple.ScreenTimeAgent`
+- `com.apple.ScreenTimeSettingsAgent`
+- `com.apple.SecureBackupDaemon`
+- `com.apple.StatusKitAgent`
+- `com.apple.TrustedPeersHelper`
+- `com.apple.UsageTrackingAgent`
+- `com.apple.accessibility.axassetsd`
+- `com.apple.activityawardsd`
+- `com.apple.activitysharingd`
+- `com.apple.akd`
+- `com.apple.announced`
+- `com.apple.ap.adprivacyd`
+- `com.apple.ap.promotedcontentd`
+- `com.apple.appleaccountd`
+- `com.apple.appleaccounttransparencyd`
+- `com.apple.appleidsetupd`
+- `com.apple.askpermissiond`
+- `com.apple.asktod`
+- `com.apple.assistant_cdmd`
+- `com.apple.assistant_service`
+- `com.apple.avatarsd`
+- `com.apple.bird`
+- `com.apple.businessservicesd`
+- `com.apple.carkitd`
+- `com.apple.cdpd`
+- `com.apple.chronod`
+- `com.apple.ckdiscretionaryd`
+- `com.apple.cloudd`
+- `com.apple.cloudphotod`
+- `com.apple.cloudsettingssyncagent`
+- `com.apple.communicationtrustd`
+- `com.apple.companiond`
+- `com.apple.coreidvd`
+- `com.apple.corespeechd`
+- `com.apple.corespotlightservice`
+- `com.apple.countryd`
+- `com.apple.deviceaccessd`
+- `com.apple.devicecheckd`
+- `com.apple.diagnosticextensionsd`
+- `com.apple.facetimemessagestored`
+- `com.apple.familycircled`
+- `com.apple.familynotification`
+- `com.apple.feedbackd`
+- `com.apple.findmy.findmylocated`
+- `com.apple.finhealthd`
+- `com.apple.fitcore`
+- `com.apple.fitcore.session`
+- `com.apple.fitnesscoachingd`
+- `com.apple.fitnessintelligenced`
+- `com.apple.followupd`
+- `com.apple.gamesaved`
+- `com.apple.generativeexperiencesd`
+- `com.apple.geoanalyticsd`
+- `com.apple.healthappd`
+- `com.apple.healthcontentd`
+- `com.apple.healthd`
+- `com.apple.healtheventsd`
+- `com.apple.healthrecordsd`
+- `com.apple.homed`
+- `com.apple.homeeventsd`
+- `com.apple.icloudmailagent`
+- `com.apple.icloudsubscriptionoptimizerd`
+- `com.apple.identityservicesd`
+- `com.apple.ids_simd`
+- `com.apple.imautomatichistorydeletionagent`
+- `com.apple.imcore.imtransferagent`
+- `com.apple.imdpersistence.IMDPersistenceAgent`
+- `com.apple.ind`
+- `com.apple.intelligencecontextd`
+- `com.apple.intelligenceflowd`
+- `com.apple.intelligenceplatformd`
+- `com.apple.intelligencetasksd`
+- `com.apple.jetpackassetd`
+- `com.apple.knowledgeconstructiond`
+- `com.apple.linkd`
+- `com.apple.liveactivitiesd`
+- `com.apple.managedassetsd`
+- `com.apple.managedconfiguration.passcodenagd`
+- `com.apple.maps.destinationd`
+- `com.apple.merchantd`
+- `com.apple.mlhostd`
+- `com.apple.mlruntimed`
+- `com.apple.mobileassetd`
+- `com.apple.modelcatalogd`
+- `com.apple.modelmanagerd`
+- `com.apple.naturallanguaged`
+- `com.apple.navd`
+- `com.apple.newsd`
+- `com.apple.parsec-fbf`
+- `com.apple.parsecd`
+- `com.apple.proactiveeventtrackerd`
+- `com.apple.protectedcloudstorage.protectedcloudkeysyncing`
+- `com.apple.purplebuddy.budd`
+- `com.apple.rapportd`
+- `com.apple.remotemanagementd`
+- `com.apple.replicatord`
+- `com.apple.rtcreportingd`
+- `com.apple.searchd`
+- `com.apple.searchtoold`
+- `com.apple.securityuploadd`
+- `com.apple.siri.acousticsignature`
+- `com.apple.siri.context.service`
+- `com.apple.siriactionsd`
+- `com.apple.siriinferenced`
+- `com.apple.siriknowledged`
+- `com.apple.sirittsd`
+- `com.apple.sociallayerd`
+- `com.apple.sosd`
+- `com.apple.speechmodeltrainingd`
+- `com.apple.spotlightknowledged`
+- `com.apple.spotlightknowledged.updater`
+- `com.apple.stickersd`
+- `com.apple.storagedatad`
+- `com.apple.suggestd`
+- `com.apple.syncdefaultsd`
+- `com.apple.telephonyutilities.callservicesd`
+- `com.apple.textunderstandingd`
+- `com.apple.tipsd`
+- `com.apple.triald`
+- `com.apple.tvremoted`
+- `com.apple.voicebankingd`
+- `com.apple.voiced`
+- `com.apple.wcd`
+- `com.apple.weatherd`
+
+</details>
