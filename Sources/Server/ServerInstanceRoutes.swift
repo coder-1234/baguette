@@ -12,7 +12,8 @@ import NIOCore
 extension Server {
 
     /// `GET /templates.json`                 the types this Mac makes instances of
-    /// `POST /templates/:id/instances`       make one; answers `{"id": …}`
+    /// `POST /templates/:id/instances`       make one (`{"variant": "slim"|"full"}`,
+    ///                                       default the template's); answers `{"id": …}`
     /// `DELETE /devices/:udid`               remove an instance, and what was
     ///                                       staged here for it
     func registerInstanceRoutes(
@@ -29,7 +30,11 @@ extension Server {
         router.post("/templates/:template/instances") { r, context in
             if let rejected = rejectUntrustedBrowser(r) { return rejected }
             let template = context.parameters.get("template") ?? ""
-            switch Self.createInstance(of: template, templates: templates) {
+            let buffer = try? await r.body.collect(upTo: 64 * 1024)
+            guard let variant = Self.requestedVariant(buffer.map { Data(buffer: $0) } ?? Data()) else {
+                return Self.pluginError("variant must be \"slim\" or \"full\"", status: .badRequest)
+            }
+            switch Self.createInstance(of: template, variant: variant, templates: templates) {
             case .created(let id):
                 await Self.forget(udid: id.raw, inputs: inputs, motion: motionSessions)
                 let body = (try? JSONSerialization.data(withJSONObject: ["id": id.raw])) ?? Data()
@@ -66,9 +71,18 @@ extension Server {
         return String(decoding: data, as: UTF8.self)
     }
 
-    static func createInstance(of template: String, templates: any Templates) -> InstanceOutcome {
+    /// The variant a lease asks for in `{"variant": "slim" | "full"}`:
+    /// `.some(nil)` when it names none, nil when it names one we don't know.
+    static func requestedVariant(_ body: Data) -> Variant?? {
+        guard !body.isEmpty, let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any],
+              let named = json["variant"] else { return .some(nil) }
+        guard let raw = named as? String, let variant = Variant(rawValue: raw) else { return nil }
+        return .some(variant)
+    }
+
+    static func createInstance(of template: String, variant: Variant? = nil, templates: any Templates) -> InstanceOutcome {
         guard templates.all.contains(where: { $0.id == template }) else { return .unknownTemplate }
-        do { return .created(try templates.create(from: template)) }
+        do { return .created(try templates.create(from: template, variant: variant)) }
         catch { return .failed(String(describing: error)) }
     }
 

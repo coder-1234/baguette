@@ -33,9 +33,28 @@ struct InstanceRoutesTests {
     @Test func `should make an instance of a template, naming it`() {
         let templates = MockTemplates()
         given(templates).all.willReturn([Self.pixel])
-        given(templates).create(from: .any).willReturn("Simmer_API36_Pixel9-5600")
+        given(templates).create(from: .any, variant: .any).willReturn("Simmer_API36_Pixel9-5600")
 
         #expect(Server.createInstance(of: "Simmer_API36_Pixel9", templates: templates) == .created("Simmer_API36_Pixel9-5600"))
+    }
+
+    @Test func `should make an instance of the variant the lease asks for`() {
+        let templates = MockTemplates()
+        given(templates).all.willReturn([Self.pixel])
+        given(templates).create(from: .any, variant: .value(.full)).willReturn("Simmer_API36_Pixel9-5600")
+
+        #expect(Server.createInstance(of: "Simmer_API36_Pixel9", variant: .full, templates: templates) == .created("Simmer_API36_Pixel9-5600"))
+    }
+
+    @Test func `should read the variant a lease asks for from its body, and none when it names none`() {
+        #expect(Server.requestedVariant(Data(#"{"variant":"full"}"#.utf8)) == .some(.full))
+        #expect(Server.requestedVariant(Data(#"{"variant":"slim"}"#.utf8)) == .some(.slim))
+        #expect(Server.requestedVariant(Data()) == .some(nil))
+        #expect(Server.requestedVariant(Data("{}".utf8)) == .some(nil))
+    }
+
+    @Test func `should refuse a variant it doesn't know`() {
+        #expect(Server.requestedVariant(Data(#"{"variant":"tiny"}"#.utf8)) == nil)
     }
 
     @Test func `should refuse an instance of a template this Mac doesn't have`() {
@@ -49,7 +68,7 @@ struct InstanceRoutesTests {
         struct Broke: Error, CustomStringConvertible { var description: String { "no free port" } }
         let templates = MockTemplates()
         given(templates).all.willReturn([Self.pixel])
-        given(templates).create(from: .any).willThrow(Broke())
+        given(templates).create(from: .any, variant: .any).willThrow(Broke())
 
         #expect(Server.createInstance(of: "Simmer_API36_Pixel9", templates: templates) == .failed("no free port"))
     }

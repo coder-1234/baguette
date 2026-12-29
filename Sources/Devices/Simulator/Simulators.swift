@@ -50,6 +50,9 @@ private extension Simulator {
         if let formFactor = FormFactor.of(metadata.productFamily, metadata.deviceTypeIdentifier, name) {
             result["formFactor"] = formFactor.rawValue
         }
+        let slim = SlimMarks().isSlim(udid: udid)
+        result["variant"] = (slim ? Variant.slim : .full).rawValue
+        result["slimTool"] = (slim ? Slimming.standard.tool(for: .iOS)?.label : nil) ?? NSNull()
         return result
     }
 }

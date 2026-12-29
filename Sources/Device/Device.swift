@@ -22,6 +22,13 @@ public protocol StatusDescribed {
     var status: String? { get }
 }
 
+/// A device that says whether it came up slim, and what slimmed it. A
+/// device that doesn't say is full.
+public protocol VariantDescribed {
+    var variant: Variant { get }
+    var slimTool: String? { get }
+}
+
 /// A device that says which boot it is in: an emulator restarted under the
 /// same id is another boot, and what reached the last one (an input's
 /// connection and credentials) doesn't reach this one.

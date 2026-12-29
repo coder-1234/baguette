@@ -16,6 +16,31 @@ struct SimulatorDeviceTests {
         #expect(device.state == .ready)
     }
 
+    @Test func `should say a simulator came up slim, naming the tool, when its launch settings switch services off`() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let dir = root.appendingPathComponent("com.apple.CoreSimulator.SimDevice.SIM-1")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let off = Dictionary(uniqueKeysWithValues: (0..<120).map { ("com.apple.l\($0)", true) })
+        try PropertyListSerialization.data(fromPropertyList: off, format: .xml, options: 0)
+            .write(to: dir.appendingPathComponent("disabled.plist"))
+        defer { try? FileManager.default.removeItem(at: root) }
+        let slimming = Slimming.parse(Data(#"{"enabled":true,"tools":{"iOS":{"name":"simslim","version":"0.19.1","path":"/x"}}}"#.utf8))
+
+        let device = SimulatorDevice(simulator(), marks: SlimMarks(root: root), slimming: slimming)
+
+        #expect(device.variant == .slim)
+        #expect(device.slimTool == "simslim@0.19.1")
+    }
+
+    @Test func `should say a simulator is full when nothing slimmed it`() {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+
+        let device = SimulatorDevice(simulator(), marks: SlimMarks(root: root), slimming: .off)
+
+        #expect(device.variant == .full)
+        #expect(device.slimTool == nil)
+    }
+
     @Test(arguments: [
         ("watchOS 12.0", DeviceKind.Platform.watchOS),
         ("tvOS 26.0", .tvOS),

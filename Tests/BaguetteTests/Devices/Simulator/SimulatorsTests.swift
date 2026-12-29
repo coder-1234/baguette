@@ -70,6 +70,17 @@ struct SimulatorsTests {
         #expect((parsed?["available"] as? [[String: Any]])?.isEmpty == true)
     }
 
+    @Test func `should list a simulator nothing slimmed as full`() throws {
+        let host = MockSimulators()
+        given(host).all.willReturn([sim("NOT-SLIMMED-\(UUID().uuidString)", "iPhone 16", .shutdown, runtime: "iOS 18.6")])
+
+        let parsed = try JSONSerialization.jsonObject(with: Data(host.listJSON.utf8)) as? [String: Any]
+        let listed = (parsed?["available"] as? [[String: Any]])?.first
+
+        #expect(listed?["variant"] as? String == "full")
+        #expect(listed?["slimTool"] is NSNull)
+    }
+
     // MARK: - helpers
 
     /// Build a `MockSimulator` with stubbed identity getters. Only

@@ -8,8 +8,19 @@ struct CombinedTemplatesTests {
     private final class Fixed: Templates, @unchecked Sendable {
         let all: [Template]
         var made: [String] = []
+        var variants: [Variant?] = []
         init(_ all: [Template]) { self.all = all }
-        func create(from id: String) throws -> DeviceID { made.append(id); return DeviceID("\(id)-copy") }
+        func create(from id: String, variant: Variant?) throws -> DeviceID {
+            made.append(id); variants.append(variant); return DeviceID("\(id)-copy")
+        }
+    }
+
+    @Test func `should make an instance of the variant the lease asks for`() throws {
+        let ios = Fixed([Template(id: "T1", platform: .iOS, model: "iPhone 17 Pro", os: nil)])
+
+        _ = try CombinedTemplates([ios]).create(from: "T1", variant: .full)
+
+        #expect(ios.variants == [.full])
     }
 
     @Test func `should list every family's templates`() {

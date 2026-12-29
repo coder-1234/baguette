@@ -111,6 +111,9 @@ public extension Device {
         if case let .unavailable(reason) = state { result["reason"] = reason }
         if let formFactor = FormFactor.of(kind.model, name) { result["formFactor"] = formFactor.rawValue }
         if let status = (self as? any StatusDescribed)?.status { result["status"] = status }
+        let variantOf = self as? any VariantDescribed
+        result["variant"] = (variantOf?.variant ?? .full).rawValue
+        result["slimTool"] = (variantOf?.variant == .slim ? variantOf?.slimTool : nil) ?? NSNull()
         return result
     }
 }

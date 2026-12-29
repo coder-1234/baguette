@@ -102,7 +102,7 @@ struct DevicesTests {
         #expect(CombinedDevices([source(simulator)]).listJSON == #"""
             {"devices":[{"abilities":["shake","location"],"formFactor":"phone","id":"SIM-1",\#
             "kind":{"model":"iPhone 17 Pro","platform":"iOS","reality":"simulated"},\#
-            "name":"iPhone 17 Pro","state":"ready"}]}
+            "name":"iPhone 17 Pro","slimTool":null,"state":"ready","variant":"full"}]}
             """#)
     }
 
@@ -114,7 +114,7 @@ struct DevicesTests {
         #expect(CombinedDevices([source(simulator)]).listJSON == #"""
             {"devices":[{"abilities":[],"formFactor":"phone","id":"SIM-1",\#
             "kind":{"model":"iPhone 17 Pro","os":"iOS 26.4","platform":"iOS","reality":"simulated"},\#
-            "name":"iPhone 17 Pro","state":"ready"}]}
+            "name":"iPhone 17 Pro","slimTool":null,"state":"ready","variant":"full"}]}
             """#)
     }
 
@@ -127,9 +127,31 @@ struct DevicesTests {
         #expect(CombinedDevices([source(phone)]).listJSON == #"""
             {"devices":[{"abilities":[],"formFactor":"phone","id":"PHONE-1",\#
             "kind":{"model":"iPhone19,7","platform":"iOS","reality":"physical"},\#
-            "name":"iPhone 18 Pro Max","reason":"locked","state":"unavailable"}]}
+            "name":"iPhone 18 Pro Max","reason":"locked","slimTool":null,"state":"unavailable","variant":"full"}]}
             """#)
     }
+
+    @Test func `should list a slim device as slim, naming the tool that slimmed it`() throws {
+        let slim = SlimDevice(id: "SIM-1", variant: .slim, slimTool: "simslim@0.19.1")
+        let source = MockDevices()
+        given(source).all.willReturn([slim])
+
+        let json = try JSONSerialization.jsonObject(with: Data(CombinedDevices([source]).listJSON.utf8)) as? [String: Any]
+        let listed = (json?["devices"] as? [[String: Any]])?.first
+
+        #expect(listed?["variant"] as? String == "slim")
+        #expect(listed?["slimTool"] as? String == "simslim@0.19.1")
+    }
+}
+
+private struct SlimDevice: Device, VariantDescribed {
+    let id: DeviceID
+    let variant: Variant
+    let slimTool: String?
+    var name: String { "iPhone 16" }
+    var kind: DeviceKind { DeviceKind(platform: .iOS, reality: .simulated, model: "iPhone 16") }
+    var state: DeviceState { .ready }
+    var abilities: Abilities { Abilities(device: name) }
 }
 
 extension DevicesTests {

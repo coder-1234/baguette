@@ -26,7 +26,8 @@ final class AndroidTemplates: Templates, @unchecked Sendable {
         }
     }
 
-    func create(from id: String) throws -> DeviceID {
+    /// Android copies are full until a slim snapshot is made for them.
+    func create(from id: String, variant: Variant?) throws -> DeviceID {
         guard let copies, all.contains(where: { $0.id == id }) else { throw TemplateError.unknown(id: id) }
         return try copies.create(fromAVD: id)
     }

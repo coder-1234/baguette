@@ -401,7 +401,7 @@ struct PageRouterTests {
             #expect(response.text == #"""
                 {"devices":[{"abilities":[],"formFactor":"phone","id":"U",\#
                 "kind":{"model":"iPhone 17","platform":"iOS","reality":"simulated"},\#
-                "name":"iPhone 17","state":"ready"}]}
+                "name":"iPhone 17","slimTool":null,"state":"ready","variant":"full"}]}
                 """#)
         }
     }

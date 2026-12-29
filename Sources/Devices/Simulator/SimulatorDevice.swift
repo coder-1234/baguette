@@ -8,12 +8,19 @@ import Foundation
 /// An adapter rather than a conformance because `Simulator.state` and
 /// `Device.state` are different words for the same fact; it goes away
 /// once nothing asks a `Simulator` for a role directly.
-struct SimulatorDevice: Device {
+struct SimulatorDevice: Device, VariantDescribed {
     private let simulator: any Simulator
+    private let marks: SlimMarks
+    private let slimming: Slimming
 
-    init(_ simulator: any Simulator) {
+    init(_ simulator: any Simulator, marks: SlimMarks = SlimMarks(), slimming: Slimming = .standard) {
         self.simulator = simulator
+        self.marks = marks
+        self.slimming = slimming
     }
+
+    var variant: Variant { marks.isSlim(udid: simulator.udid) ? .slim : .full }
+    var slimTool: String? { variant == .slim ? slimming.tool(for: .iOS)?.label : nil }
 
     var id: DeviceID { DeviceID(simulator.udid) }
     var name: String { simulator.name }
@@ -100,10 +107,10 @@ final class SimulatorDevices: Devices {
         self.simulators = simulators
     }
 
-    var all: [any Device] { simulators.all.map(SimulatorDevice.init) }
+    var all: [any Device] { simulators.all.map { SimulatorDevice($0) } }
 
     func find(id: DeviceID) throws -> (any Device)? {
-        simulators.find(udid: id.raw).map(SimulatorDevice.init)
+        simulators.find(udid: id.raw).map { SimulatorDevice($0) }
     }
 }
 

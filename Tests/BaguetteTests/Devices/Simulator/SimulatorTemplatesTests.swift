@@ -33,7 +33,94 @@ struct SimulatorTemplatesTests {
     private func templates(_ sims: [MockSimulator], _ simctl: Simctl) -> SimulatorTemplates {
         let all = MockSimulators()
         given(all).all.willReturn(sims)
-        return SimulatorTemplates(simulators: all, simctl: { try simctl.run($0) })
+        return SimulatorTemplates(simulators: all, simctl: { try simctl.run($0) }, slimming: .off)
+    }
+
+    private static let slimSettings = Slimming.parse(Data("""
+    {"enabled": true,
+     "tools": {"iOS": {"name": "simslim", "version": "0.19.1", "path": "/opt/simslim", "profile": "/opt/p.json"}},
+     "types": [{"platform": "iOS", "formFactor": "phone", "os": ["iOS 18."]}]}
+    """.utf8))
+
+    private func slimTemplates(_ simctl: Simctl, slimmer: Simctl, slimming: Slimming = slimSettings) -> SimulatorTemplates {
+        let all = MockSimulators()
+        given(all).all.willReturn([simulator("T1", "SimMER Template - iPhone 16 - iOS 18.6", type: "iPhone 16", runtime: "iOS 18.6")])
+        return SimulatorTemplates(simulators: all, simctl: { try simctl.run($0) }, slimming: slimming,
+                                  slimmer: { try slimmer.run($0) })
+    }
+
+    private func cloning() -> Simctl {
+        let simctl = Simctl()
+        simctl.answer = { $0.first == "clone" ? "NEW-UDID\n" : "" }
+        return simctl
+    }
+
+    @Test func `should slim a new copy of a template on the slim list before it boots`() throws {
+        let simctl = cloning(), slimmer = Simctl()
+
+        _ = try slimTemplates(simctl, slimmer: slimmer).create(from: "T1")
+
+        #expect(slimmer.runs == [["/opt/simslim", "on", "NEW-UDID", "--no-boot", "--profile", "/opt/p.json"]])
+        #expect(simctl.runs.map(\.first) == ["clone", "boot"])
+    }
+
+    @Test func `should make a full copy when the lease asks for full`() throws {
+        let simctl = cloning(), slimmer = Simctl()
+
+        _ = try slimTemplates(simctl, slimmer: slimmer).create(from: "T1", variant: .full)
+
+        #expect(slimmer.runs.isEmpty)
+        #expect(simctl.runs.map(\.first) == ["clone", "boot"])
+    }
+
+    @Test func `should still boot the copy, full, when slimming it fails`() throws {
+        struct Broke: Error {}
+        let simctl = cloning(), slimmer = Simctl()
+        slimmer.answer = { _ in throw Broke() }
+
+        let id = try slimTemplates(simctl, slimmer: slimmer).create(from: "T1")
+
+        #expect(id == "NEW-UDID")
+        #expect(simctl.runs.map(\.first) == ["clone", "boot"])
+    }
+
+    @Test func `should make every copy full when slimming is switched off`() throws {
+        let simctl = cloning(), slimmer = Simctl()
+
+        _ = try slimTemplates(simctl, slimmer: slimmer, slimming: .off).create(from: "T1", variant: .slim)
+
+        #expect(slimmer.runs.isEmpty)
+    }
+
+    @Test func `should slim only the copy, never the template it was made from`() throws {
+        let simctl = cloning(), slimmer = Simctl()
+
+        _ = try slimTemplates(simctl, slimmer: slimmer).create(from: "T1")
+
+        #expect(!slimmer.runs.joined().contains("T1"))
+    }
+
+    @Test func `should list a template on the slim list as making slim copies, with its tool`() {
+        let all = slimTemplates(Simctl(), slimmer: Simctl()).all
+
+        #expect(all.first?.variant == .slim)
+        #expect(all.first?.slimTool == "simslim@0.19.1")
+    }
+
+    @Test func `should list a template off the slim list as making full copies`() {
+        #expect(slimTemplates(Simctl(), slimmer: Simctl(), slimming: .off).all.first?.variant == .full)
+    }
+
+    @Test func `should remove what a removed instance left in the shared temporary folder`() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let left = root.appendingPathComponent("com.apple.CoreSimulator.SimDevice.NEW-UDID")
+        try FileManager.default.createDirectory(at: left, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: left.appendingPathComponent("disabled.plist"))
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        try SimulatorRemoval(udid: "NEW-UDID", simctl: { _ in "" }, leftovers: root).remove()
+
+        #expect(!FileManager.default.fileExists(atPath: left.path))
     }
 
     @Test func `should offer only the simulators named as templates`() {
