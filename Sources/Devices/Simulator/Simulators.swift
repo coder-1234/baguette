@@ -47,6 +47,9 @@ private extension Simulator {
     var dictionary: [String: Any] {
         var result: [String: Any] = ["udid": udid, "name": name, "state": state.description, "runtime": runtime]
         result.merge(metadata.dictionary) { _, value in value }
+        if let formFactor = FormFactor.of(metadata.productFamily, metadata.deviceTypeIdentifier, name) {
+            result["formFactor"] = formFactor.rawValue
+        }
         return result
     }
 }

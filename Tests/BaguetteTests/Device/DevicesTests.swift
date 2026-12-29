@@ -100,7 +100,7 @@ struct DevicesTests {
             state: .ready, abilities: abilities)
 
         #expect(CombinedDevices([source(simulator)]).listJSON == #"""
-            {"devices":[{"abilities":["shake","location"],"id":"SIM-1",\#
+            {"devices":[{"abilities":["shake","location"],"formFactor":"phone","id":"SIM-1",\#
             "kind":{"model":"iPhone 17 Pro","platform":"iOS","reality":"simulated"},\#
             "name":"iPhone 17 Pro","state":"ready"}]}
             """#)
@@ -112,7 +112,7 @@ struct DevicesTests {
             kind: DeviceKind(platform: .iOS, reality: .simulated, model: "iPhone 17 Pro", os: "iOS 26.4"))
 
         #expect(CombinedDevices([source(simulator)]).listJSON == #"""
-            {"devices":[{"abilities":[],"id":"SIM-1",\#
+            {"devices":[{"abilities":[],"formFactor":"phone","id":"SIM-1",\#
             "kind":{"model":"iPhone 17 Pro","os":"iOS 26.4","platform":"iOS","reality":"simulated"},\#
             "name":"iPhone 17 Pro","state":"ready"}]}
             """#)
@@ -125,7 +125,7 @@ struct DevicesTests {
             state: .unavailable(reason: "locked"))
 
         #expect(CombinedDevices([source(phone)]).listJSON == #"""
-            {"devices":[{"abilities":[],"id":"PHONE-1",\#
+            {"devices":[{"abilities":[],"formFactor":"phone","id":"PHONE-1",\#
             "kind":{"model":"iPhone19,7","platform":"iOS","reality":"physical"},\#
             "name":"iPhone 18 Pro Max","reason":"locked","state":"unavailable"}]}
             """#)

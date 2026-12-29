@@ -27,6 +27,7 @@ struct InstanceRoutesTests {
         #expect(listed?.map { $0["id"] as? String } == ["Simmer_API36_Pixel9"])
         #expect(listed?.first?["platform"] as? String == "android")
         #expect(listed?.first?["os"] as? String == "Android 16")
+        #expect(listed?.first?["formFactor"] as? String == "phone")
     }
 
     @Test func `should make an instance of a template, naming it`() {

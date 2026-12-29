@@ -21,6 +21,7 @@ public struct Template: Equatable, Sendable {
     public var listing: [String: Any] {
         var result: [String: Any] = ["id": id, "platform": platform.rawValue, "model": model]
         if let os { result["os"] = os }
+        if let formFactor = FormFactor.of(model, id) { result["formFactor"] = formFactor.rawValue }
         return result
     }
 }

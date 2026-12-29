@@ -399,7 +399,7 @@ struct PageRouterTests {
 
             #expect(response.status == .ok)
             #expect(response.text == #"""
-                {"devices":[{"abilities":[],"id":"U",\#
+                {"devices":[{"abilities":[],"formFactor":"phone","id":"U",\#
                 "kind":{"model":"iPhone 17","platform":"iOS","reality":"simulated"},\#
                 "name":"iPhone 17","state":"ready"}]}
                 """#)
