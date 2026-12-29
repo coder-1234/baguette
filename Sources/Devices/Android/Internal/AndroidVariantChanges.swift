@@ -144,11 +144,12 @@ struct AndroidVariantChanges: VariantChanges {
     }
 
     /// `avdslim on --skip=location --keep=<messages> <serial>`: keeps location
-    /// and SMS working; everything else it would switch off, off.
+    /// , SMS and the Camera app working; everything else it would switch off, off.
     static func avdslim(_ tool: Slimming.Tool, _ serial: String) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: tool.path)
-        process.arguments = ["on", "--skip=location", "--keep=com.google.android.apps.messaging", serial]
+        process.arguments = ["on", "--skip=location", "--keep=com.google.android.apps.messaging",
+                             "--keep=com.android.camera2", serial]
         var environment = ProcessInfo.processInfo.environment
         if let adb = AndroidTool.adb?.executable.deletingLastPathComponent().path {
             environment["PATH"] = adb + ":" + (environment["PATH"] ?? "/usr/bin:/bin")
