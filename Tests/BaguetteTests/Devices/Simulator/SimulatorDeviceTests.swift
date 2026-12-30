@@ -100,9 +100,27 @@ struct SimulatorDeviceTests {
         #expect(device.abilities.names == [
             "power", "screen", "touch", "hand", "buttons", "key", "scroll", "type", "displays", "hinge", "carPlay",
             "accessibility", "logs", "orientation", "statusBar", "interface", "location",
-            "motion", "network", "inputSurface", "camera", "pasteboard", "apps", "shell", "files", "notify", "defaults", "photos", "shake",
+            "motion", "network", "inputSurface", "camera", "pasteboard", "apps", "shell", "files", "notify", "defaults", "privacy", "photos", "shake",
             "watchPairing",
         ])
+    }
+
+    @Test(arguments: ["iOS 27.0", "iOS 27.2", "iOS 28.0"])
+    func `should refuse a scroll by name when the simulator runs iOS 27 or later`(runtime: String) throws {
+        let sim = simulator(state: .booted, runtime: runtime)
+        let screen = InputMocks()
+        given(screen.scroll).scroll(deltaX: .any, deltaY: .any).willReturn(true)
+        given(sim).input().willReturn(screen)
+
+        let ack = GestureDispatcher(input: try SimulatorDevice(sim).input())
+            .dispatch(line: #"{"type":"scroll","deltaX":0,"deltaY":-10}"#)
+
+        #expect(ack == #"{"ok":false,"error":"\#(sim.name) can't do scroll"}"#)
+    }
+
+    @Test(arguments: ["iOS 18.2", "iOS 26.4", ""])
+    func `should take a scroll when the simulator runs an iOS before 27, or one the host didn't name`(runtime: String) {
+        #expect(SimulatorDevice(simulator(runtime: runtime)).abilities.names.contains("scroll"))
     }
 
     @Test func `should register an Apple TV's remote and keyboard, and nothing to touch`() {
@@ -110,17 +128,17 @@ struct SimulatorDeviceTests {
 
         #expect(device.abilities.names == [
             "power", "screen", "buttons", "key", "type", "accessibility", "logs", "statusBar", "interface",
-            "location", "motion", "network", "inputSurface", "camera", "pasteboard", "apps", "shell", "files", "notify", "defaults",
+            "location", "motion", "network", "inputSurface", "camera", "pasteboard", "apps", "shell", "files", "notify", "defaults", "privacy",
             "photos",
         ])
     }
 
-    @Test func `should register a Vision Pro's Home, and nothing to touch, turn or type into`() {
+    @Test func `should register a Vision Pro's Home, viewpoint and hands, and nothing to turn or type into`() {
         let device = SimulatorDevice(simulator(runtime: "visionOS 27.2"))
 
         #expect(device.abilities.names == [
-            "power", "screen", "buttons", "accessibility", "logs", "statusBar", "interface",
-            "location", "motion", "network", "camera", "pasteboard", "apps", "shell", "files", "notify", "defaults",
+            "power", "screen", "buttons", "viewpoint", "touch", "accessibility", "logs", "statusBar", "interface",
+            "location", "motion", "network", "camera", "pasteboard", "apps", "shell", "files", "notify", "defaults", "privacy",
             "photos",
         ])
     }
@@ -132,6 +150,22 @@ struct SimulatorDeviceTests {
         let buttons = try SimulatorDevice(sim).input().require(.buttons)
 
         #expect(buttons.buttons.map(\.name) == ["home"])
+    }
+
+    @Test func `should touch a Vision Pro with its wearer's gaze and hands`() throws {
+        let sim = simulator(state: .booted, runtime: "visionOS 27.2")
+        let hands = MockTouch()
+        given(sim).visionProInput().willReturn(VisionProInput(over: connection(), viewpoint: MockViewpoint(), hands: hands))
+
+        #expect(try SimulatorDevice(sim).input().require(.touch) as? MockTouch === hands)
+    }
+
+    @Test func `should move a Vision Pro's viewpoint on its headset`() throws {
+        let sim = simulator(state: .booted, runtime: "visionOS 27.2")
+        let viewpoint = MockViewpoint()
+        given(sim).visionProInput().willReturn(VisionProInput(over: connection(), viewpoint: viewpoint))
+
+        #expect(try SimulatorDevice(sim).input().require(.viewpoint) as? MockViewpoint === viewpoint)
     }
 
     @Test func `should press an Apple TV's buttons on its Siri Remote`() throws {

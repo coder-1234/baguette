@@ -60,6 +60,22 @@ enum IndigoMessage: Equatable, Sendable {
     /// Points normalised 0–1, in finger order.
     case fingers(
         [CGPoint], identifiers: [UInt32], phase: IOHIDDigitizerDispatch.Phase, target: UInt32)
+    /// A Vision Pro's head pose. SimulatorKit has no builder for it: the
+    /// channel stamps `PalomaPose.bytes(at:)` with the time and sends them.
+    case pose(PalomaPose)
+    /// A Vision Pro wearer's gaze and hands — also built here, not by
+    /// SimulatorKit.
+    case hands(PalomaHands)
+
+    /// The bytes of a message baguette builds itself, stamped with the time
+    /// it is sent; `nil` for one SimulatorKit builds.
+    var handBuilt: ((UInt64) -> [UInt8])? {
+        switch self {
+        case .pose(let pose): pose.bytes(at:)
+        case .hands(let hands): hands.bytes(at:)
+        default: nil
+        }
+    }
 }
 
 /// What became of one `send`.

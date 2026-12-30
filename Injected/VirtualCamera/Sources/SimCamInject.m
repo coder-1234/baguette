@@ -28,6 +28,7 @@
 #import "SimCamPreviewLayerDriver.h"
 #import "SimCamSharedFrameReader.h"
 #import "SimCamFakePhoto.h"
+#import "SimCamOrientation.h"
 #import "SimCamVirtualCamera.h"
 
 @interface SimCamInjectMarker : NSObject
@@ -206,66 +207,13 @@ static void simcam_setSession(id self, SEL _cmd, id session) {
     }
 }
 
-#pragma mark - Capture orientation
-
-/// A real iPhone camera hands back "sensor" pixels: always landscape, with the
-/// rotation needed to display them upright carried in EXIF (portrait = 6/"Right",
-/// upside-down = 8/"Left", landscape-left = 1/"Up", landscape-right = 3/"Down").
-/// Apps either honour that EXIF or, like NativeScript's ui-cameraview, ignore
-/// it and re-derive the same rotation from `UIDevice.orientation`. baguette's
-/// frame is already upright, so handing it over unrotated with EXIF 1 makes the
-/// second kind of app rotate an upright picture by 90° (seen as a sideways
-/// capture while the preview looked fine). Instead rotate the pixels *away* by
-/// the amount the app will rotate them back, and stamp the matching EXIF, so
-/// both kinds of app end up upright — as on a device.
-///
-/// Must run on the main thread (UIDevice / UIApplication).
-static UIDeviceOrientation SimCamResolvedDeviceOrientation(void) {
-    UIDeviceOrientation d = UIDevice.currentDevice.orientation;
-    if (d == UIDeviceOrientationFaceUp || d == UIDeviceOrientationFaceDown) {
-        d = UIDeviceOrientationPortrait;
-        for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
-            if (![scene isKindOfClass:[UIWindowScene class]]) continue;
-            if (scene.activationState != UISceneActivationStateForegroundActive) continue;
-            switch (((UIWindowScene *)scene).interfaceOrientation) {
-                case UIInterfaceOrientationPortraitUpsideDown: d = UIDeviceOrientationPortraitUpsideDown; break;
-                // Interface and device landscape are mirror images of each other.
-                case UIInterfaceOrientationLandscapeLeft:      d = UIDeviceOrientationLandscapeRight; break;
-                case UIInterfaceOrientationLandscapeRight:     d = UIDeviceOrientationLandscapeLeft; break;
-                default:                                        d = UIDeviceOrientationPortrait; break;
-            }
-            break;
-        }
+// The same for an app that adds the preview's connection itself.
+static IMP gOriginalSetSessionNoConnection = NULL;
+static void simcam_setSessionNoConnection(id self, SEL _cmd, id session) {
+    ((void (*)(id, SEL, id))gOriginalSetSessionNoConnection)(self, _cmd, session);
+    if (session != nil) {
+        simcam_attachDriver((CALayer *)self);
     }
-    return d;
-}
-
-/// Returns the sensor-layout image for `upright` and the EXIF orientation that
-/// displays it upright again. `.unknown` (an app that never started device
-/// orientation notifications) maps to "no rotation", which is also what such
-/// apps assume.
-static UIImage *SimCamSensorImage(UIImage *upright, int *exifOut) {
-    UIImageOrientation drawAs = UIImageOrientationUp;  // inverse of what the app applies
-    int exif = 1;
-    switch (SimCamResolvedDeviceOrientation()) {
-        case UIDeviceOrientationPortrait:           exif = 6; drawAs = UIImageOrientationLeft;  break;
-        case UIDeviceOrientationPortraitUpsideDown: exif = 8; drawAs = UIImageOrientationRight; break;
-        case UIDeviceOrientationLandscapeRight:     exif = 3; drawAs = UIImageOrientationDown;  break;
-        default: break;  // landscape-left / unknown: sensor orientation, EXIF 1
-    }
-    *exifOut = exif;
-    if (drawAs == UIImageOrientationUp || upright.CGImage == NULL) return upright;
-
-    UIImage *oriented = [UIImage imageWithCGImage:upright.CGImage scale:1 orientation:drawAs];
-    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
-    format.scale = 1;
-    format.opaque = YES;
-    format.preferredRange = UIGraphicsImageRendererFormatRangeStandard;
-    CGSize size = oriented.size;
-    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:size format:format];
-    return [renderer imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
-        [oriented drawInRect:CGRectMake(0, 0, size.width, size.height)];
-    }];
 }
 
 static void simcam_capturePhoto(id self,
@@ -285,6 +233,7 @@ static void simcam_capturePhoto(id self,
     BOOL haveImage = (latest.CGImage != NULL);
 
     AVCapturePhotoOutput *output = (AVCapturePhotoOutput *)self;
+    int64_t uniqueID = settings.uniqueID;
     NSError *error = haveImage
             ? nil
             : [NSError errorWithDomain:@"SimCamInject"
@@ -300,20 +249,27 @@ static void simcam_capturePhoto(id self,
         SimCamFakePhoto *photo = nil;
         if (haveImage) {
             int exif = 1;
-            UIImage *sensor = SimCamSensorImage(latest, &exif);
-            photo = [[SimCamFakePhoto alloc] initWithCGImage:sensor.CGImage exifOrientation:exif];
+            UIDeviceOrientation held = SimCamHeldOrientation(
+                    UIDevice.currentDevice.orientation, SimCamInterfaceOrientation());
+            UIImage *sensor = SimCamSensorImage(latest, held, &exif);
+            photo = [[SimCamFakePhoto alloc] initWithCGImage:sensor.CGImage
+                                                exifOrientation:exif
+                                                       uniqueID:uniqueID];
         }
+        AVCaptureResolvedPhotoSettings *resolved = photo.resolvedSettings
+                ?: [[SimCamFakeResolvedPhotoSettings alloc] initWithUniqueID:uniqueID
+                                                             photoDimensions:(CMVideoDimensions){0, 0}];
         if ([delegate respondsToSelector:@selector(captureOutput:willCapturePhotoForResolvedSettings:)]) {
-            [delegate captureOutput:output willCapturePhotoForResolvedSettings:(id)settings];
+            [delegate captureOutput:output willCapturePhotoForResolvedSettings:resolved];
         }
         if ([delegate respondsToSelector:@selector(captureOutput:didCapturePhotoForResolvedSettings:)]) {
-            [delegate captureOutput:output didCapturePhotoForResolvedSettings:(id)settings];
+            [delegate captureOutput:output didCapturePhotoForResolvedSettings:resolved];
         }
         if ([delegate respondsToSelector:@selector(captureOutput:didFinishProcessingPhoto:error:)]) {
             [delegate captureOutput:output didFinishProcessingPhoto:photo error:error];
         }
         if ([delegate respondsToSelector:@selector(captureOutput:didFinishCaptureForResolvedSettings:error:)]) {
-            [delegate captureOutput:output didFinishCaptureForResolvedSettings:(id)settings error:error];
+            [delegate captureOutput:output didFinishCaptureForResolvedSettings:resolved error:error];
         }
     });
     NSLog(@"[SimCamInject] capturePhoto delivered to delegate=%@ image=%@",
@@ -498,6 +454,13 @@ static void simcam_install(void) {
             gOriginalSetSession = method_setImplementation(setSession, (IMP)simcam_setSession);
         } else {
             NSLog(@"[SimCamInject] -[AVCaptureVideoPreviewLayer setSession:] not found");
+        }
+
+        Method setSessionNC = class_getInstanceMethod(
+                previewLayerClass, NSSelectorFromString(@"setSessionWithNoConnection:"));
+        if (setSessionNC) {
+            gOriginalSetSessionNoConnection =
+                    method_setImplementation(setSessionNC, (IMP)simcam_setSessionNoConnection);
         }
 
         Class photoOutputClass = NSClassFromString(@"AVCapturePhotoOutput");

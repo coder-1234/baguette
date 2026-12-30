@@ -49,8 +49,14 @@ struct SimulatorDevice: Device, VariantDescribed {
         if vision {
             // A Vision Pro answers gaze and pinch, not a finger: a touch on
             // 0x32 is ignored, and an iPhone's Home kills its backboardd.
-            // Only its Home, on the Digital Crown's target.
-            abilities.register(.buttons) { sim.visionProInput().buttons }
+            // Its Home on the Digital Crown's target, Device Hub's camera, and
+            // its touch played by the wearer's gaze and hands — made once so
+            // all ride one connection.
+            let input = Once { sim.visionProInput() }
+            abilities.register(.buttons) { input.value.buttons }
+            abilities.register(.viewpoint) { input.value.viewpoint }
+            // Its touch is the wearer's gaze and pinching hands.
+            abilities.register(.touch) { input.value.hands }
         } else if tv {
             // An Apple TV has nothing to touch: its remote's buttons and a
             // keyboard, made once so both ride one connection. Nothing that
@@ -68,7 +74,7 @@ struct SimulatorDevice: Device, VariantDescribed {
             abilities.register(.hand, playedBy: .touch)
             abilities.register(.buttons) { hid.value.buttons }
             abilities.register(.key) { hid.value }
-            abilities.register(.scroll) { hid.value }
+            if SimulatorWheel.works(on: sim.runtime) { abilities.register(.scroll) { hid.value } }
             abilities.register(.typing) { KeystrokeTyping(key: hid.value) }
             abilities.register(.displays) { sim.displays() }
             abilities.register(.hinge) { sim.hinge() }
@@ -90,6 +96,7 @@ struct SimulatorDevice: Device, VariantDescribed {
         abilities.register(.files) { SimulatorFiles(udid: sim.udid, deviceSetPath: sim.deviceSetPath) }
         abilities.register(.notify) { sim.notify() }
         abilities.register(.defaults) { sim.defaults() }
+        abilities.register(.privacy) { sim.privacy() }
         abilities.register(.photos) { sim.photos() }
         if !tv && !vision {
             abilities.register(.shake) { sim.shake() }

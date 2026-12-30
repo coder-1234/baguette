@@ -1,29 +1,39 @@
 import BaguetteDeviceFamilies
 import Foundation
 
-#if COREDEVICE
 
 /// One start of a phone's media stream, carried across to the task that
 /// awaits CoreDevice: `MediaStreamHandshake`'s two calls, made on
 /// CoreDevice's own `MediaStreamFunctions`.
 final class MediaStreamCall: @unchecked Sendable {
     private let object: RemoteDeviceObject
+    private let route: MediaStreamRoute
     private let handshake: MediaStreamHandshake
     private let makeRequest: @Sendable () throws -> [String: Any]
 
-    init(object: RemoteDeviceObject, handshake: MediaStreamHandshake,
+    init(object: RemoteDeviceObject, route: MediaStreamRoute, handshake: MediaStreamHandshake,
          makeRequest: @escaping @Sendable () throws -> [String: Any]) {
         self.object = object
+        self.route = route
         self.handshake = handshake
         self.makeRequest = makeRequest
     }
 
     func run() async throws -> [String: Any]? {
-        var functions = MediaStreamFunctionsObject(words: mediaStreamFunctions(device: object))
-        return try await handshake.run(
-            supportInfo: { try await functions.supportInfo($0) },
-            start: { try await functions.start($0, $1) },
-            makeRequest: makeRequest)
+        switch route {
+        case .functions:
+            var functions = MediaStreamFunctionsObject(words: mediaStreamFunctions(device: object))
+            return try await handshake.run(
+                supportInfo: { try await functions.supportInfo($0) },
+                start: { try await functions.start($0, $1) },
+                makeRequest: makeRequest)
+        case .remoteDevice:
+            let object = self.object
+            return try await handshake.run(
+                supportInfo: nil,
+                start: { try await object.startMediaStream($0, $1) },
+                makeRequest: makeRequest)
+        }
     }
 }
 
@@ -50,4 +60,3 @@ private extension MediaStreamFunctionsObject {
     mutating func start(_ result: UnsafeMutableRawPointer, _ request: UnsafeRawPointer) async throws
 }
 
-#endif

@@ -158,8 +158,9 @@ DigitizerTouch (gesture → reports, fractions of the screen; the phone's only i
 - **The phone must be awake.** Injected touches don't wake a dark screen; tap-to-wake lives in the touch controller.
 - **A Lock Screen swipe from the right opens the Camera.** Check the screen before driving a phone that may have locked.
 - **Identity.** CoreDevice's API takes its own identifier (`30546CC9-…`, the `identifier` in `devicectl list devices`), not the UDID. `PhysicalPhone.coreDeviceIdentifier` carries it.
+- **Phone or simulator.** `devicectl list devices` (JSON v5 and v6) can leave `reality` off a real phone, wired and paired or not attached, while every simulator seen says `simulated`. So an entry is a phone unless something marks it a simulator (`Entry.isPhysical`).
 - **The report.** A UniversalHID `DigitizerReport` and `DigitizerContact` each wrap one `Foundation.Data` (two words). UniversalHID's own initializers and setters build them; `CoreDeviceABI` checks the two-word size before sending and refuses otherwise. An edge swipe sets the inward swipe flag and "swipe locked" on every report including the lift.
-- **The calling convention.** CoreDevice ships no Swift module, so baguette weak-links it and its nested UniversalHID (both have absolute install names outside Xcode.app; see `Package.swift`) and binds their symbols with `@_silgen_name` on stand-in types: `CoreDeviceFramework` for the manager, devices and capabilities (the async `getImplementation(for:)` included), `DigitizerReport` for the report, whose stand-in holds one `Data` like Apple's types so Swift retains and releases it. One call stays in C (`CoreDeviceABI`): `UniversalHIDService.send(report:to:)` throws a typed error through a slot placed before the type metadata, an argument order no Swift declaration lowers to. A build machine without CoreDevice compiles the touch path out.
+- **The calling convention.** CoreDevice ships no Swift module, so baguette weak-links it and its nested UniversalHID (both have absolute install names outside Xcode.app; see `Package.swift`) and binds their symbols with `@_silgen_name` on stand-in types: `CoreDeviceFramework` for the manager, devices and capabilities (the async `getImplementation(for:)` included), `DigitizerReport` for the report, whose stand-in holds one `Data` like Apple's types so Swift retains and releases it. One call stays in C (`CoreDeviceABI`): `UniversalHIDService.send(report:to:)` throws a typed error through a slot placed before the type metadata, an argument order no Swift declaration lowers to. The link reads text stubs in the package (`Sources/CoreDevice/Stubs`, from `scripts/coredevice-stubs.sh`), not the build Mac's frameworks: until v0.5.8 a build Mac without CoreDevice compiled the phone path out, and every release shipped without it (#206).
 
 ## Fallback: vphone only, through vphoned
 
@@ -182,3 +183,14 @@ Shape in baguette, following AGENTS.md: one `@Mockable` collaborator `Guest` for
 - vphoned deliberately breaks compatibility between versions; any vphoned client pins a version and checks the capability flags `/v1/health` returns.
 - vphone runs patched iOS firmware in a security-research VM and needs weakened host security. Baguette stays a client and never installs or launches it.
 - No paired iPhone and no vphone VM on the maintainer Mac as of 2026-10-07; experiment 1 needs one.
+
+## Keys
+
+*Measured on an iPhone 12, iOS 27.0.1, 2026-12-15.*
+
+The touchscreen's service takes **keyboard reports** too: a `KeyboardReport` built the way the digitizer's report is (`EventReportProtocol.init()` with its type and two witness tables, then `update(with:)` for each key down and the `remoteTimestamp` setter, all of them methods of a struct, so the report is `self`) and sent with `send(report:to:)` to `0x101` lands in the focused field. `UniversalHIDService.primaryKeyboard()` is not needed (it is an async protocol-extension method, and calling it through `@_silgen_name` ends in a bad resume pointer).
+
+- The report is a bitmap of the keys down (HID page 7), 39 bytes with its id and timestamp. A key is two reports (down, then every key up); **a modifier is a report of its own before the key** (`[Shift]`, `[Shift, a]`, `[]`): Shift and the letter in one report type the bare letter.
+- **The phone applies its hardware keyboard layout** to the usages. On a French phone `KeyW` types `z`, `KeyA` types `q`, digits need Shift and `;` is on `Comma`. `PhoneKeyboardLayout` carries the US keys and the French AZERTY ones (measured key by key, with Option for `@ # { } [ ] \ |`); a dead key (`^`, `` ` ``, `~`) is followed by a Space, which leaves only its character. `BAGUETTE_PHONE_KEYBOARD` picks the layout.
+- The phone must be awake and unlocked with a field in focus; its Auto-Lock is what ends a session.
+

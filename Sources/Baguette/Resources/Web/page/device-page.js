@@ -12,6 +12,7 @@
 import { serverDevices as serverDevicesOf } from '../device/devices.js';
 import { AbilityWatch } from '../device/ability-watch.js';
 import { FoldToggle } from '../device/fold-toggle.js';
+import { viewpointModes } from './internal/viewpoint-modes.js';
 import { Families } from '../families/families.js';
 import { panelsOn } from './page-panels.js';
 import { captureControls } from '../capture/capture-controls.js';
@@ -172,6 +173,8 @@ export function devicePage() {
     try {
       sim = await useSimulator(deviceDefinitionURL);
       sim.mount(document.getElementById('nativeDeviceFrame'));
+      // A headset's trackpad moves its camera, as Device Hub's does.
+      if (can('viewpoint')) sim.screen.wheelMovesCamera();
       // A pointer the page draws is its family's (a Mac display's).
       if (device.pointer) device.pointer.follow(sim);
     } catch (e) {
@@ -398,6 +401,7 @@ export function devicePage() {
     return {
       get udid() { return udid; },
       socketFormat: (...args) => live().socketFormat(...args),
+      live3DBackground: () => themeUI().live3DBackground(),
       refreshToolbarScroll: (...args) => refreshToolbarScroll(...args),
       rightRails: (...args) => rightRails(...args),
     };
@@ -567,6 +571,14 @@ export function devicePage() {
     // gesture coordinates involved, so device rotation is a non-
     // issue here.
     actions.on('appSwitcher', () => sim && sim.pressButton('app-switcher'));
+    // A headset's camera modes (page/internal/viewpoint-modes.js): one
+    // selected, Interact first; any other makes a drag move the camera.
+    const cameraModes = viewpointModes({
+      screen: () => sim && sim.screen,
+      buttons: () => document.querySelectorAll('[data-action="viewpointMode"]'),
+    });
+    actions.on('viewpointMode', (mode) => cameraModes.pick(mode));
+    actions.on('viewpointReset', () => sim && sim.screen.viewpoint('reset'));
     actions.on('screenshot', () => capture().downloadSnapshot());
     // Record is Screenshot's moving-picture sibling: same source, same
     // picked size, one toggle instead of a one-shot.

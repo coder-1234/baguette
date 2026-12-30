@@ -126,7 +126,12 @@ final class CoreSimulator: Simulator, @unchecked Sendable {
     }
 
     func visionProInput() -> VisionProInput {
-        VisionProInput(over: IndigoConnection(udid: udid, host: host))
+        let connection = IndigoConnection(udid: udid, host: host)
+        let key = "\(deviceSetPath ?? "")/\(udid)"
+        let viewpoint = HeadsetViewpoint.forDevice(key, over: connection)
+        return VisionProInput(
+            over: connection, viewpoint: viewpoint,
+            hands: HeadsetHands.forDevice(key, over: connection, viewpoint: viewpoint))
     }
 
     func displays() -> any Displays {
@@ -135,6 +140,7 @@ final class CoreSimulator: Simulator, @unchecked Sendable {
             udid: udid, host: host, hinge: hinge(),
             keys: HIDButtonsKeys.forDevice(udid, deviceSetPath: deviceSetPath, path: programs.hidButtons),
             body: ButtonUsage.onBody(of: platform),
+            wheel: SimulatorWheel.works(on: runtime),
             rotates: platform != .tvOS,
             angleReader: CoreMotionHinge(udid: udid, deviceSetPath: deviceSetPath, path: programs.coreMotionAngle),
             deviceSetPath: deviceSetPath)
@@ -155,7 +161,7 @@ final class CoreSimulator: Simulator, @unchecked Sendable {
         let display = SimulatorKitDisplay(
             kind: .carPlay, udid: udid, deviceSetPath: deviceSetPath, host: host,
             enumerateIO: { try SimctlCapture.enumerate(udid: udid, deviceSetPath: deviceSetPath) },
-            hinge: hinge())
+            hinge: hinge(), wheel: SimulatorWheel.works(on: runtime))
         return SimulatorCarPlay.of(self, host: host, deviceSetPath: deviceSetPath, display: display)
     }
 
@@ -194,6 +200,10 @@ final class CoreSimulator: Simulator, @unchecked Sendable {
 
     func interface() -> any Interface {
         SimctlInterface(udid: udid, deviceSetPath: deviceSetPath)
+    }
+
+    func privacy() -> any Privacy {
+        SimctlPrivacy(udid: udid, deviceSetPath: deviceSetPath)
     }
 
     func location() -> any Location {
