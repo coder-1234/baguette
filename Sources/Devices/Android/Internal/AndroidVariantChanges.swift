@@ -45,6 +45,11 @@ struct AndroidVariantChanges: VariantChanges {
         return mine.isEmpty ? nil : .refused(.booted, "\(avd) is running (leased or in use)")
     }
 
+    func variants(of id: String) -> [String] {
+        let base = SlimAVD.base(of: id)
+        return [base, SlimAVD.slim(of: base)]
+    }
+
     func plan(_ id: String, _ action: VariantAction) -> KindPlanOutcome {
         guard id.range(of: "^[A-Za-z0-9_.-]+$", options: .regularExpression) != nil, exists(id),
               let emulator = kinds.emulator, let adb = kinds.adb,

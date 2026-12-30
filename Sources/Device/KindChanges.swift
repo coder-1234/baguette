@@ -113,6 +113,17 @@ public enum VariantAction: Equatable, Sendable {
         return nil
     }
 
+    /// The action a job's `label` names, back from the queue on disk.
+    public init?(label: String) {
+        let words = label.split(separator: " ").map(String.init)
+        guard words.count == 2, let variant = Variant(rawValue: words[1]) else { return nil }
+        switch words[0] {
+        case "make" where variant == .slim: self = .make(variant)
+        case "remove": self = .remove(variant)
+        default: return nil
+        }
+    }
+
     /// `make slim`, `remove full`: what a job's listing says it does.
     public var label: String {
         switch self {
@@ -127,6 +138,8 @@ public enum VariantAction: Equatable, Sendable {
 public protocol VariantChanges: Sendable {
     /// Checks whether `action` can be done to `id` now; does nothing yet.
     func plan(_ id: String, _ action: VariantAction) -> KindPlanOutcome
+    /// Every device of `id`'s type here, full and slim: a change of one keeps them all.
+    func variants(of id: String) -> [String]
 }
 
 /// Every family's; the first that knows the device answers.
@@ -142,5 +155,9 @@ public struct CombinedVariantChanges: VariantChanges {
             return outcome
         }
         return .unknown
+    }
+
+    public func variants(of id: String) -> [String] {
+        sources.lazy.map { $0.variants(of: id) }.first { $0 != [id] } ?? [id]
     }
 }

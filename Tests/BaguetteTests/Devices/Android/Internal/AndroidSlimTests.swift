@@ -250,6 +250,13 @@ struct AndroidSlimTests {
         guard case .refused(.notSlimmable, _) = variants(root, slimming: .off).plan("Simmer_API35", .make(.slim)) else { Issue.record("list"); return }
     }
 
+    @Test func `should name a type's full and slim AVDs for either of them`() {
+        let v = variants(root())
+
+        #expect(v.variants(of: "Simmer_API35") == ["Simmer_API35", "Simmer_API35_slim"])
+        #expect(v.variants(of: "Simmer_API35_slim") == ["Simmer_API35", "Simmer_API35_slim"])
+    }
+
     @Test func `should answer already when the slim AVD exists`() throws {
         let root = root()
         defer { cleanUp(root) }

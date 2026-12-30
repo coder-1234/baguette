@@ -40,9 +40,9 @@ extension Server {
         }
 
         /// `POST /devices/:id/variant` `{"make": "slim"}` | `{"remove": "slim"|"full"}`:
-        /// an Android type's slim AVD made, or one of its AVDs removed, as a
-        /// job polled like a kind change. 409 codes add `IS_SLIM`, `IS_FIXED`,
-        /// `LAST_VARIANT`, `NOT_SLIMMABLE`.
+        /// an Android type's slim AVD made, or one of its AVDs removed, queued
+        /// and polled like a kind change; the listings mark both AVDs
+        /// `variantChange`. 409 codes add `IS_FIXED`, `LAST_VARIANT`, `NOT_SLIMMABLE`.
         router.post("/devices/:udid/variant") { r, context in
             if let rejected = rejectUntrustedBrowser(r) { return rejected }
             let id = context.parameters.get("udid") ?? ""

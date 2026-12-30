@@ -7,9 +7,11 @@ import Foundation
 ///
 /// A kind change is queued (`pending`) and started once its device is free
 /// (off, no live copies); one change runs at a time on this Mac, under the
-/// `.kind.lock` that `setup.sh make-template`/`make-fixed` take too. A device
-/// has at most one active change: the same change asked again answers the
-/// same job, the opposite one is refused. A change running when Baguette
+/// `.kind.lock` that `setup.sh make-template`/`make-fixed` take too. A variant
+/// change (an Android type's slim AVD made, or one of its AVDs removed) is
+/// queued the same way and covers every AVD of the type. A device has at most
+/// one active change: the same change asked again answers the same job, any
+/// other is refused. A change running when Baguette
 /// stopped is `interrupted`; its device stays marked until a change for it is
 /// asked again. Each change that succeeds is appended to setup's log.
 final class KindJobs: @unchecked Sendable {
@@ -20,8 +22,10 @@ final class KindJobs: @unchecked Sendable {
         let device: String
         /// `template`, `fixed`, `make slim`, `remove full`, …
         let to: String
-        /// A kind change (queued until free) rather than a variant change (now or refused).
+        /// A kind change rather than a variant change.
         let kind: Bool
+        /// The other devices a variant change keeps: the type's full and slim AVDs.
+        var covers: [String]? = nil
         var state: State
         /// Why a pending change hasn't started: `booted`, `live_copies`, `mac_busy`, `setup`.
         var waiting: String?
@@ -31,6 +35,8 @@ final class KindJobs: @unchecked Sendable {
         var endedAt: Date?
 
         var active: Bool { state == .pending || state == .running }
+
+        func touches(_ id: String) -> Bool { device == id || (covers ?? []).contains(id) }
 
         var listing: [String: Any] {
             var result: [String: Any] = ["id": id, "device": device, "to": to, "state": state.rawValue,
@@ -112,21 +118,39 @@ final class KindJobs: @unchecked Sendable {
     func job(_ id: String) -> Job? { lock.withLock { jobs[id] } }
 
     /// The active or interrupted kind change of each device that has one.
-    func marks() -> [String: [String: Any]] {
+    func marks() -> [String: [String: Any]] { marks(kind: true) }
+
+    /// The active or interrupted variant change of each AVD of a type that has one.
+    func variantMarks() -> [String: [String: Any]] { marks(kind: false) }
+
+    private func marks(kind: Bool) -> [String: [String: Any]] {
         lock.withLock {
             var result: [String: [String: Any]] = [:]
-            for job in jobs.values where job.kind && (job.active || job.state == .interrupted) { result[job.device] = job.mark }
+            for job in jobs.values where job.kind == kind && (job.active || job.state == .interrupted) {
+                for id in [job.device] + (job.covers ?? []) { result[id] = job.mark }
+            }
             return result
         }
     }
 
     func start(_ device: String, to target: DeviceKindTarget) -> Start {
-        let outcome = changes.plan(device, to: target)
+        queue(device, to: target.rawValue, kind: true, covers: nil, outcome: changes.plan(device, to: target))
+    }
+
+    func start(_ device: String, variant action: VariantAction) -> Start {
+        let covers = variants.variants(of: device).filter { $0 != device }
+        return queue(device, to: action.label, kind: false, covers: covers.isEmpty ? nil : covers,
+                     outcome: variants.plan(device, action))
+    }
+
+    /// Queues a change whose plan is `outcome` now: refusals that only mean "not free yet" wait.
+    private func queue(_ device: String, to: String, kind: Bool, covers: [String]?, outcome: KindPlanOutcome) -> Start {
+        let ids = [device] + (covers ?? [])
         let result: Start = lock.withLock {
             expire()
-            if let active = jobs.values.first(where: { $0.kind && $0.device == device && $0.active }) {
-                return active.to == target.rawValue ? .started(active.id)
-                    : .refused(.changing, "\(device) is already being made \(active.to)")
+            if let active = jobs.values.first(where: { job in job.active && ids.contains(where: job.touches) }) {
+                return active.device == device && active.to == to ? .started(active.id)
+                    : .refused(.changing, "\(active.device) is already being changed: \(active.to)")
             }
             var waiting: String?
             switch outcome {
@@ -137,38 +161,15 @@ final class KindJobs: @unchecked Sendable {
                 waiting = reason
             case .plan: break
             }
-            jobs = jobs.filter { !($0.value.device == device && $0.value.state == .interrupted) }
+            jobs = jobs.filter { !($0.value.kind == kind && ids.contains(where: $0.value.touches) && $0.value.state == .interrupted) }
             let id = UUID().uuidString.lowercased()
-            jobs[id] = Job(id: id, device: device, to: target.rawValue, kind: true, state: .pending, waiting: waiting,
+            jobs[id] = Job(id: id, device: device, to: to, kind: kind, covers: covers, state: .pending, waiting: waiting,
                            error: nil, createdAt: now(), startedAt: nil, endedAt: nil)
             save()
             return .started(id)
         }
         if case .started = result { pump() }
         return result
-    }
-
-    /// Variant changes are never queued: they start now or are refused.
-    func start(_ device: String, variant action: VariantAction) -> Start {
-        pumping.lock()
-        defer { pumping.unlock() }
-        if let busy = busyReason() { return .refused(.busy, busy) }
-        switch variants.plan(device, action) {
-        case .already: return .already
-        case .unknown: return .unknown
-        case .refused(let code, let message): return .refused(code, message)
-        case .plan(let plan):
-            let id = UUID().uuidString.lowercased()
-            lock.withLock {
-                jobs[id] = Job(id: id, device: device, to: action.label, kind: false, state: .pending, waiting: nil,
-                               error: nil, createdAt: now(), startedAt: nil, endedAt: nil)
-            }
-            guard begin(id, plan) else {
-                end(id, .failed, "setup.sh took the lock first")
-                return .refused(.busy, "setup.sh is changing a device on this Mac")
-            }
-            return .started(id)
-        }
     }
 
     /// Only a pending change can be cancelled; a running one finishes.
@@ -188,14 +189,14 @@ final class KindJobs: @unchecked Sendable {
 
     /// Whether a change runs on, or waits for, `device`: its copies aren't made meanwhile.
     func changing(_ device: String) -> Bool {
-        lock.withLock { jobs.values.contains { $0.device == device && $0.active } }
+        lock.withLock { jobs.values.contains { $0.touches(device) && $0.active } }
     }
 
     /// Runs `work` (an erase, a boot) on `device` unless a change of it is running;
     /// a pending change waits until it ends.
     func using<T>(_ device: String, _ work: () async -> T) async -> T? {
         let free: Bool = lock.withLock {
-            guard !jobs.values.contains(where: { $0.device == device && $0.state == .running }) else { return false }
+            guard !jobs.values.contains(where: { $0.touches(device) && $0.state == .running }) else { return false }
             inUse[device, default: 0] += 1
             return true
         }
@@ -223,7 +224,7 @@ final class KindJobs: @unchecked Sendable {
         pumping.lock()
         defer { pumping.unlock() }
         let pending: [Job] = lock.withLock {
-            jobs.values.filter { $0.kind && $0.state == .pending }.sorted { $0.createdAt < $1.createdAt }
+            jobs.values.filter { $0.state == .pending }.sorted { $0.createdAt < $1.createdAt }
         }
         guard !pending.isEmpty else { return }
         if let busy = busyReason() {
@@ -231,9 +232,11 @@ final class KindJobs: @unchecked Sendable {
             return
         }
         for job in pending {
-            guard let target = DeviceKindTarget(rawValue: job.to) else { continue }
-            if lock.withLock({ inUse[job.device] != nil }) { note([job], waiting: "booted"); continue }
-            switch changes.plan(job.device, to: target) {
+            guard let outcome = plan(job) else { continue }
+            if lock.withLock({ ([job.device] + (job.covers ?? [])).contains { inUse[$0] != nil } }) {
+                note([job], waiting: "booted"); continue
+            }
+            switch outcome {
             case .plan(let plan):
                 _ = begin(job.id, plan)
                 return
@@ -243,6 +246,11 @@ final class KindJobs: @unchecked Sendable {
                 if let reason = Self.waits[code] { note([job], waiting: reason) } else { end(job.id, .failed, "\(code.rawValue): \(message)") }
             }
         }
+    }
+
+    private func plan(_ job: Job) -> KindPlanOutcome? {
+        if job.kind { return DeviceKindTarget(rawValue: job.to).map { changes.plan(job.device, to: $0) } }
+        return VariantAction(label: job.to).map { variants.plan(job.device, $0) }
     }
 
     /// Why nothing can start now: a change running here, or setup holding the lock.
@@ -372,18 +380,19 @@ final class KindJobs: @unchecked Sendable {
 
     // MARK: Listings
 
-    /// Adds `kindChange` to each item (`udid` or `id`) that has one, in every named list.
+    /// Adds `kindChange` and `variantChange` to each item (`udid` or `id`) that has one, in every named list.
     func annotate(_ json: String, list keys: String...) -> String {
-        let marks = marks()
-        guard !marks.isEmpty, var object = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] else { return json }
+        let marks = marks(), variantMarks = variantMarks()
+        guard !marks.isEmpty || !variantMarks.isEmpty, var object = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] else { return json }
         var changed = false
         for key in keys {
             guard let items = object[key] as? [[String: Any]] else { continue }
             changed = true
             object[key] = items.map { item in
-                guard let id = (item["udid"] ?? item["id"]) as? String, let mark = marks[id] else { return item }
+                guard let id = (item["udid"] ?? item["id"]) as? String else { return item }
                 var marked = item
-                marked["kindChange"] = mark
+                if let mark = marks[id] { marked["kindChange"] = mark }
+                if let mark = variantMarks[id] { marked["variantChange"] = mark }
                 return marked
             }
         }

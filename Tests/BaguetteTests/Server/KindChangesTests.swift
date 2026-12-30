@@ -164,7 +164,7 @@ struct KindJobsTests {
         private let lock = NSLock()
         private var work: [@Sendable () -> Void] = []
         func add(_ w: @escaping @Sendable () -> Void) { lock.withLock { work.append(w) } }
-        func runAll() { let all = lock.withLock { work }; all.forEach { $0() } }
+        func runAll() { let all = lock.withLock { defer { work = [] }; return work }; all.forEach { $0() } }
     }
 
     private func log() -> URL {
@@ -335,23 +335,105 @@ struct KindJobsTests {
         #expect(!FileManager.default.fileExists(atPath: file.path))
     }
 
-    @Test func `should run a variant change as a job beside kind changes, one at a time`() throws {
-        let kinds = MockKindChanges()
-        given(kinds).plan(.any, to: .any).willReturn(.plan(KindChangePlan(scope: "android:35") { "x" }))
-        let variants = MockVariantChanges()
-        given(variants).plan(.any, .any).willReturn(.plan(KindChangePlan(scope: "android:35") { "variant avd A_slim made from A" }))
-        let deferred = Deferred(), file = log()
-        let jobs = KindJobs(changes: kinds, variants: variants, log: file, run: { deferred.add($0) })
+    /// A type's variant plans as the test says they are now; `A` and `A_slim` are one type.
+    private final class Variants: VariantChanges, @unchecked Sendable {
+        private let lock = NSLock()
+        private var _outcome: [String: KindPlanOutcome] = [:]
+        func set(_ id: String, _ outcome: KindPlanOutcome) { lock.withLock { _outcome[id] = outcome } }
+        func plan(_ id: String, _ action: VariantAction) -> KindPlanOutcome {
+            lock.withLock { _outcome["\(id) \(action.label)"] ?? .unknown }
+        }
+        func variants(of id: String) -> [String] {
+            let base = id.hasSuffix("_slim") ? String(id.dropLast(5)) : id
+            return [base, base + "_slim"]
+        }
+    }
 
-        guard case .started(let id) = jobs.start("A", variant: .make(.slim)) else { Issue.record("not started"); return }
-        #expect(jobs.start("B", variant: .make(.slim)) == .refused(.busy, "another change is running on this Mac"))
-        guard case .started(let queued) = jobs.start("B", to: .fixed) else { Issue.record("not queued"); return }
-        #expect(jobs.job(queued)?.state == .pending)
+    @Test func `should queue a variant change while another change runs, and start it when that one ends`() throws {
+        let changes = Changes(), variants = Variants(), deferred = Deferred(), file = log()
+        changes.set("A", plan("a"))
+        variants.set("B make slim", .plan(KindChangePlan(scope: "android:35") { "variant avd B_slim made from B" }))
+        let jobs = KindJobs(changes: changes, variants: variants, log: file, run: { deferred.add($0) })
+
+        guard case .started(let a) = jobs.start("A", to: .template),
+              case .started(let b) = jobs.start("B", variant: .make(.slim)) else { Issue.record("not queued"); return }
+        #expect(jobs.job(b)?.state == .pending)
+        #expect(jobs.job(b)?.waiting == "mac_busy")
+        deferred.runAll()
+        #expect(jobs.job(a)?.state == .done)
+        #expect(jobs.job(b)?.state == .running)
         deferred.runAll()
 
-        #expect(jobs.job(id)?.listing["to"] as? String == "make slim")
+        #expect(jobs.job(b)?.listing["to"] as? String == "make slim")
+        #expect(jobs.job(b)?.state == .done)
+        #expect(try String(contentsOf: file, encoding: .utf8).hasSuffix(" variant avd B_slim made from B src=baguette scope=android:35\n"))
+    }
+
+    @Test func `should wait to remove a slim copy while it is leased, then remove it once it is free`() {
+        let variants = Variants()
+        variants.set("A remove slim", .refused(.liveCopies, "A_slim runs"))
+        let jobs = KindJobs(changes: Changes(), variants: variants, log: log(), run: { $0() })
+
+        guard case .started(let id) = jobs.start("A", variant: .remove(.slim)) else { Issue.record("not queued"); return }
+        #expect(jobs.job(id)?.state == .pending)
+        #expect(jobs.job(id)?.waiting == "live_copies")
+
+        variants.set("A remove slim", .plan(KindChangePlan(scope: "android:35") { "variant avd A_slim removed" }))
+        jobs.pump()
+
         #expect(jobs.job(id)?.state == .done)
-        #expect(try String(contentsOf: file, encoding: .utf8).hasSuffix(" variant avd A_slim made from A src=baguette scope=android:35\n"))
+    }
+
+    @Test func `should answer the same job for the same variant change and refuse any other change of that type meanwhile`() {
+        let changes = Changes(), variants = Variants()
+        variants.set("A make slim", .refused(.booted, "A is on"))
+        changes.set("A", plan("a"))
+        let jobs = KindJobs(changes: changes, variants: variants, log: log(), run: { _ in })
+
+        let first = jobs.start("A", variant: .make(.slim))
+
+        #expect(jobs.start("A", variant: .make(.slim)) == first)
+        guard case .refused(.changing, _) = jobs.start("A", variant: .remove(.full)) else { Issue.record("other variant"); return }
+        guard case .refused(.changing, _) = jobs.start("A", to: .fixed) else { Issue.record("kind"); return }
+        guard case .refused(.changing, _) = jobs.start("A_slim", variant: .remove(.slim)) else { Issue.record("slim copy"); return }
+    }
+
+    @Test func `should refuse a variant change at once when it can never be done`() {
+        let variants = Variants()
+        variants.set("A make slim", .refused(.isFixed, "A is a fixed device"))
+        let jobs = KindJobs(changes: Changes(), variants: variants, log: log(), run: { _ in })
+
+        #expect(jobs.start("A", variant: .make(.slim)) == .refused(.isFixed, "A is a fixed device"))
+        #expect(jobs.start("Z", variant: .make(.slim)) == .unknown)
+    }
+
+    @Test func `should keep a queued variant change across a restart and run it once its type is free`() {
+        let variants = Variants(), file = log()
+        variants.set("A remove full", .refused(.booted, "on"))
+        let before = KindJobs(changes: Changes(), variants: variants, log: file, run: { _ in }, pid: 1, alive: { _ in false })
+        guard case .started(let id) = before.start("A", variant: .remove(.full)) else { Issue.record("not queued"); return }
+
+        variants.set("A remove full", .plan(KindChangePlan(scope: "android:35") { "variant avd A removed" }))
+        let after = KindJobs(changes: Changes(), variants: variants, log: file, run: { $0() }, pid: 2, alive: { _ in false })
+        after.pump()
+
+        #expect(after.job(id)?.state == .done)
+        #expect(after.variantMarks().isEmpty)
+    }
+
+    @Test func `should mark both copies of a type with its variant change, apart from kind changes`() {
+        let variants = Variants()
+        variants.set("A remove slim", .refused(.booted, "on"))
+        let jobs = KindJobs(changes: Changes(), variants: variants, log: log(), run: { _ in })
+        _ = jobs.start("A", variant: .remove(.slim))
+
+        let json = jobs.annotate(#"{"templates":[{"id":"A"},{"id":"A_slim"},{"id":"B"}]}"#, list: "templates")
+
+        #expect(json.components(separatedBy: #""variantChange":{"#).count == 3)
+        #expect(json.contains(#""to":"remove slim""#))
+        #expect(!json.contains("kindChange"))
+        #expect(jobs.marks().isEmpty)
+        #expect(jobs.changing("A_slim"))
     }
 
     @Test func `should answer refusals with their code and 409`() {
