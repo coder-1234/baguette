@@ -276,7 +276,8 @@ struct KindJobsTests {
         let changes = Changes(), file = log()
         changes.set("A", plan("a"))
         let setupAlive = Locked(true)
-        let jobs = KindJobs(changes: changes, log: file, run: { _ in }, pid: 1, alive: { _ in setupAlive.value })
+        let jobs = KindJobs(changes: changes, log: file, run: { _ in }, pid: 1, alive: { _ in setupAlive.value },
+                            started: { _ in nil })
         try FileManager.default.createDirectory(at: jobs.lockDir, withIntermediateDirectories: true)
         try Data("4242\n".utf8).write(to: jobs.lockDir.appendingPathComponent("pid"))
 
@@ -507,5 +508,63 @@ struct KindJobsTests {
         #expect(jobs.cancel(id) == .ended)
         #expect(Server.cancelResponse(.ended).status == .conflict)
         #expect(Server.cancelResponse(.cancelled).status == .ok)
+    }
+
+    @Test func `should take the lock when its pid now names a process started after setup took it`() throws {
+        let changes = Changes(), file = log()
+        changes.set("A", plan("a"))
+        let jobs = KindJobs(changes: changes, log: file, run: { _ in }, pid: 1, alive: { _ in true },
+                            started: { _ in Date().addingTimeInterval(3600) })
+        try FileManager.default.createDirectory(at: jobs.lockDir, withIntermediateDirectories: true)
+        try Data("4242\n".utf8).write(to: jobs.lockDir.appendingPathComponent("pid"))
+
+        guard case .started(let id) = jobs.start("A", to: .template) else { Issue.record("not queued"); return }
+
+        #expect(jobs.job(id)?.state == .running)
+    }
+
+    @Test func `should wait for the lock when its pid names the process that took it`() throws {
+        let changes = Changes(), file = log()
+        changes.set("A", plan("a"))
+        let jobs = KindJobs(changes: changes, log: file, run: { _ in }, pid: 1, alive: { _ in true },
+                            started: { _ in Date().addingTimeInterval(-3600) })
+        try FileManager.default.createDirectory(at: jobs.lockDir, withIntermediateDirectories: true)
+        try Data("4242\n".utf8).write(to: jobs.lockDir.appendingPathComponent("pid"))
+
+        guard case .started(let id) = jobs.start("A", to: .template) else { Issue.record("not queued"); return }
+
+        #expect(jobs.job(id)?.waiting == "setup")
+    }
+
+    @Test func `should hold a type's slim AVD too when its full AVD is being made fixed`() {
+        let changes = Changes(), variants = Variants()
+        changes.set("A", .refused(.booted, "on"))
+        variants.set("A_slim remove slim", plan("r"))
+        let jobs = KindJobs(changes: changes, variants: variants, log: log(), run: { _ in })
+        _ = jobs.start("A", to: .fixed)
+
+        #expect(jobs.changing("A_slim"))
+        guard case .refused(.changing, _) = jobs.start("A_slim", variant: .remove(.slim)) else { Issue.record("not refused"); return }
+    }
+
+    @Test func `should hold only the device itself when it is being made a template`() {
+        let changes = Changes(), variants = Variants()
+        changes.set("A", .refused(.booted, "on"))
+        let jobs = KindJobs(changes: changes, variants: variants, log: log(), run: { _ in })
+        _ = jobs.start("A", to: .template)
+
+        #expect(!jobs.changing("A_slim"))
+    }
+
+    @Test func `should answer a change at once and start it later when the queue is checked in the background`() {
+        let changes = Changes(), background = Deferred()
+        changes.set("A", plan("a"))
+        let jobs = KindJobs(changes: changes, log: log(), run: { _ in }, background: { background.add($0) })
+
+        guard case .started(let id) = jobs.start("A", to: .template) else { Issue.record("not queued"); return }
+        #expect(jobs.job(id)?.state == .pending)
+        background.runAll()
+
+        #expect(jobs.job(id)?.state == .running)
     }
 }

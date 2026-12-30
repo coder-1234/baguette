@@ -134,7 +134,8 @@ struct Server: Sendable {
         self.twinPoses = twinPoses
         self.allDevices = allDevices
         self.templates = templates
-        self.kindJobs = KindJobs(changes: kindChanges, variants: variantChanges)
+        self.kindJobs = KindJobs(changes: kindChanges, variants: variantChanges,
+                                 background: { work in Thread.detachNewThread(work) })
         self.chromes = chromes
         self.macFrames = macFrames
         self.screenShares = screenShares

@@ -78,6 +78,8 @@ final class KindJobs: @unchecked Sendable {
     private let now: @Sendable () -> Date
     private let pid: Int32
     private let alive: @Sendable (Int32) -> Bool
+    private let started: @Sendable (Int32) -> Date?
+    private let background: @Sendable (@escaping @Sendable () -> Void) -> Void
     private let lock = NSLock()
     /// Serializes `pump`, so only it starts a change and never two at once.
     private let pumping = NSRecursiveLock()
@@ -92,7 +94,9 @@ final class KindJobs: @unchecked Sendable {
          run: @escaping @Sendable (@escaping @Sendable () -> Void) -> Void = { work in Thread.detachNewThread(work) },
          now: @escaping @Sendable () -> Date = Date.init,
          pid: Int32 = ProcessInfo.processInfo.processIdentifier,
-         alive: @escaping @Sendable (Int32) -> Bool = { kill($0, 0) == 0 }) {
+         alive: @escaping @Sendable (Int32) -> Bool = { kill($0, 0) == 0 },
+         started: @escaping @Sendable (Int32) -> Date? = KindJobs.processStart,
+         background: @escaping @Sendable (@escaping @Sendable () -> Void) -> Void = { $0() }) {
         self.changes = changes
         self.variants = variants
         self.log = log
@@ -100,6 +104,8 @@ final class KindJobs: @unchecked Sendable {
         self.now = now
         self.pid = pid
         self.alive = alive
+        self.started = started
+        self.background = background
         load()
     }
 
@@ -134,7 +140,10 @@ final class KindJobs: @unchecked Sendable {
     }
 
     func start(_ device: String, to target: DeviceKindTarget) -> Start {
-        queue(device, to: target.rawValue, kind: true, covers: nil, outcome: changes.plan(device, to: target))
+        // Making a type fixed removes its slim AVD too.
+        let covers = target == .fixed ? variants.variants(of: device).filter { $0 != device } : []
+        return queue(device, to: target.rawValue, kind: true, covers: covers.isEmpty ? nil : covers,
+                     outcome: changes.plan(device, to: target))
     }
 
     func start(_ device: String, variant action: VariantAction) -> Start {
@@ -172,7 +181,7 @@ final class KindJobs: @unchecked Sendable {
             save()
             return .started(id)
         }
-        if case .started = result { pump() }
+        if case .started = result { background { [self] in pump() } }
         return result
     }
 
@@ -330,11 +339,30 @@ final class KindJobs: @unchecked Sendable {
         guard fm.fileExists(atPath: lockDir.path) else { return nil }
         let text = (try? String(contentsOf: lockDir.appendingPathComponent("pid"), encoding: .utf8)) ?? ""
         if let holder = Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)) { return holder }
-        let made = (try? fm.attributesOfItem(atPath: lockDir.path)[.modificationDate]) as? Date ?? .distantPast
-        return now().timeIntervalSince(made) < Self.pidGrace ? -1 : 0
+        return now().timeIntervalSince(lockMade(lockDir)) < Self.pidGrace ? -1 : 0
     }
 
-    private func held(by holder: Int32) -> Bool { holder == -1 || (holder > 0 && holder != pid && alive(holder)) }
+    private func lockMade(_ url: URL) -> Date {
+        (try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate]) as? Date ?? .distantPast
+    }
+
+    /// A live pid holds the lock only if its process began before the pid was written: a later one reuses the pid.
+    private func held(by holder: Int32) -> Bool {
+        if holder == -1 { return true }
+        guard holder > 0, holder != pid, alive(holder) else { return false }
+        guard let began = started(holder) else { return true }
+        return began <= lockMade(lockDir.appendingPathComponent("pid")).addingTimeInterval(1)
+    }
+
+    /// When process `pid` started, from the kernel; `nil` when it can't tell.
+    static func processStart(_ pid: Int32) -> Date? {
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+        guard sysctl(&mib, 4, &info, &size, nil, 0) == 0, size > 0 else { return nil }
+        let start = info.kp_proc.p_un.__p_starttime
+        return Date(timeIntervalSince1970: TimeInterval(start.tv_sec) + TimeInterval(start.tv_usec) / 1_000_000)
+    }
 
     /// Takes `.kind.lock`, or clears it first when its holder has died.
     private func takeLock() -> Bool {
