@@ -61,7 +61,7 @@ struct AndroidVariantChanges: VariantChanges {
         case .make:
             guard exists(base) else { return .unknown }
             guard isTemplate(base) else { return .refused(.isFixed, "\(base) is a fixed device: always full") }
-            if exists(slim) { return .already }
+            if isTemplate(slim) { return .already }
             guard let tool = slimming.tool(for: .android),
                   slimming.allows(Template(id: base, platform: .android, model: base, os: os(base))) else {
                 return .refused(.notSlimmable, "\(base) is not on this Mac's slim list, or avdslim isn't installed")
@@ -106,6 +106,7 @@ struct AndroidVariantChanges: VariantChanges {
         let fm = FileManager.default
         let from = kinds.folder(base), dir = kinds.folder(slim)
         do {
+            if fm.fileExists(atPath: dir.path) { discard(slim) }
             try fm.createDirectory(at: dir, withIntermediateDirectories: true)
             let config = try String(contentsOf: from.appendingPathComponent("config.ini"), encoding: .utf8)
             try Data(Self.slimConfig(from: config, base: base).utf8).write(to: dir.appendingPathComponent("config.ini"))

@@ -65,7 +65,7 @@ final class KindJobs: @unchecked Sendable {
         case refused(KindRefusal, String)
     }
 
-    enum Cancel: Equatable { case cancelled, unknown, running }
+    enum Cancel: Equatable { case cancelled, unknown, running, ended }
 
     /// Plan refusals that only mean "not free yet": the change waits.
     private static let waits: [KindRefusal: String] = [.booted: "booted", .liveCopies: "live_copies", .busy: "mac_busy"]
@@ -153,15 +153,19 @@ final class KindJobs: @unchecked Sendable {
                     : .refused(.changing, "\(active.device) is already being changed: \(active.to)")
             }
             var waiting: String?
+            let superseded = { self.jobs = self.jobs.filter { !($0.value.kind == kind && ids.contains(where: $0.value.touches) && $0.value.state == .interrupted) } }
             switch outcome {
-            case .already: return .already
+            case .already:
+                superseded()
+                save()
+                return .already
             case .unknown: return .unknown
             case .refused(let code, let message):
                 guard let reason = Self.waits[code] else { return .refused(code, message) }
                 waiting = reason
             case .plan: break
             }
-            jobs = jobs.filter { !($0.value.kind == kind && ids.contains(where: $0.value.touches) && $0.value.state == .interrupted) }
+            superseded()
             let id = UUID().uuidString.lowercased()
             jobs[id] = Job(id: id, device: device, to: to, kind: kind, covers: covers, state: .pending, waiting: waiting,
                            error: nil, createdAt: now(), startedAt: nil, endedAt: nil)
@@ -176,14 +180,17 @@ final class KindJobs: @unchecked Sendable {
     func cancel(_ id: String) -> Cancel {
         lock.withLock {
             guard let job = jobs[id] else { return .unknown }
-            if job.state == .running { return .running }
-            if job.state == .pending {
+            switch job.state {
+            case .running: return .running
+            case .cancelled: return .cancelled
+            case .done, .failed, .interrupted: return .ended
+            case .pending:
                 jobs[id]?.state = .cancelled
                 jobs[id]?.waiting = nil
                 jobs[id]?.endedAt = now()
                 save()
+                return .cancelled
             }
-            return .cancelled
         }
     }
 
@@ -233,12 +240,10 @@ final class KindJobs: @unchecked Sendable {
         }
         for job in pending {
             guard let outcome = plan(job) else { continue }
-            if lock.withLock({ ([job.device] + (job.covers ?? [])).contains { inUse[$0] != nil } }) {
-                note([job], waiting: "booted"); continue
-            }
+            if used(job) { note([job], waiting: "booted"); continue }
             switch outcome {
             case .plan(let plan):
-                _ = begin(job.id, plan)
+                if begin(job, plan) == .inUse { note([job], waiting: "booted"); continue }
                 return
             case .already: end(job.id, .done, nil)
             case .unknown: end(job.id, .failed, "\(job.device) is no longer on this Mac")
@@ -256,22 +261,32 @@ final class KindJobs: @unchecked Sendable {
     /// Why nothing can start now: a change running here, or setup holding the lock.
     private func busyReason() -> String? {
         if lock.withLock({ jobs.values.contains { $0.state == .running } }) { return "another change is running on this Mac" }
-        if let holder = lockHolder(), holder != pid, alive(holder) { return "setup.sh is changing a device on this Mac (pid \(holder))" }
+        if let holder = lockHolder(), held(by: holder) { return "setup.sh is changing a device on this Mac (pid \(holder))" }
         return nil
     }
 
-    @discardableResult
-    private func begin(_ id: String, _ plan: KindChangePlan) -> Bool {
+    private func used(_ job: Job) -> Bool {
+        lock.withLock { ([job.device] + (job.covers ?? [])).contains { inUse[$0] != nil } }
+    }
+
+    private enum Begun { case started, locked, inUse }
+
+    /// Marks the change running only while nothing uses its devices, in the hold that checks.
+    private func begin(_ job: Job, _ plan: KindChangePlan) -> Begun {
+        let id = job.id
         guard takeLock() else {
             lock.withLock { jobs[id]?.waiting = "setup"; save() }
-            return false
+            return .locked
         }
-        lock.withLock {
+        let free: Bool = lock.withLock {
+            guard !([job.device] + (job.covers ?? [])).contains(where: { inUse[$0] != nil }) else { return false }
             jobs[id]?.state = .running
             jobs[id]?.waiting = nil
             jobs[id]?.startedAt = now()
             save()
+            return true
         }
+        guard free else { releaseLock(); return .inUse }
         run { [self] in
             do {
                 let line = try plan.run()
@@ -283,7 +298,7 @@ final class KindJobs: @unchecked Sendable {
             releaseLock()
             pump()
         }
-        return true
+        return .started
     }
 
     private func end(_ id: String, _ state: State, _ error: String?) {
@@ -306,11 +321,20 @@ final class KindJobs: @unchecked Sendable {
 
     // MARK: The lock setup shares
 
+    /// Seconds setup may hold the lock before writing its pid.
+    private static let pidGrace: TimeInterval = 30
+
+    /// The lock's holder: `0` when it has none and is stale; `-1` when setup took it and is writing its pid.
     private func lockHolder() -> Int32? {
-        guard FileManager.default.fileExists(atPath: lockDir.path) else { return nil }
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: lockDir.path) else { return nil }
         let text = (try? String(contentsOf: lockDir.appendingPathComponent("pid"), encoding: .utf8)) ?? ""
-        return Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+        if let holder = Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)) { return holder }
+        let made = (try? fm.attributesOfItem(atPath: lockDir.path)[.modificationDate]) as? Date ?? .distantPast
+        return now().timeIntervalSince(made) < Self.pidGrace ? -1 : 0
     }
+
+    private func held(by holder: Int32) -> Bool { holder == -1 || (holder > 0 && holder != pid && alive(holder)) }
 
     /// Takes `.kind.lock`, or clears it first when its holder has died.
     private func takeLock() -> Bool {
@@ -321,7 +345,7 @@ final class KindJobs: @unchecked Sendable {
                 try? Data("\(pid)\n".utf8).write(to: lockDir.appendingPathComponent("pid"))
                 return true
             }
-            guard let holder = lockHolder(), holder == pid || holder == 0 || !alive(holder) else { return false }
+            guard let holder = lockHolder(), !held(by: holder) else { return false }
             try? fm.removeItem(at: lockDir)
         }
         return false
@@ -334,8 +358,13 @@ final class KindJobs: @unchecked Sendable {
     // MARK: Kept on disk
 
     private func load() {
-        guard let data = try? Data(contentsOf: stateFile),
-              let saved = try? JSONDecoder.kinds.decode([Job].self, from: data) else { return }
+        guard let data = try? Data(contentsOf: stateFile) else { return }
+        guard let saved = try? JSONDecoder.kinds.decode([Job].self, from: data) else {
+            let aside = folder.appendingPathComponent("kind-changes.json.corrupt-\(Int(now().timeIntervalSince1970))")
+            try? FileManager.default.moveItem(at: stateFile, to: aside)
+            FileHandle.standardError.write(Data("baguette: \(stateFile.path) is unreadable; kept as \(aside.lastPathComponent)\n".utf8))
+            return
+        }
         for var job in saved {
             if job.state == .running {
                 job.state = .interrupted

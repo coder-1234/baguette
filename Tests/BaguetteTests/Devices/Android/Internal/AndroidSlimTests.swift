@@ -250,6 +250,19 @@ struct AndroidSlimTests {
         guard case .refused(.notSlimmable, _) = variants(root, slimming: .off).plan("Simmer_API35", .make(.slim)) else { Issue.record("list"); return }
     }
 
+    @Test func `should answer already for a slim AVD made whole, and make it again when one was cut off half made`() throws {
+        let root = root()
+        defer { cleanUp(root) }
+        try avd("Simmer_API35", in: root)
+        try avd("Simmer_API35_slim", in: root, clean: false)
+
+        guard case .plan = variants(root).plan("Simmer_API35", .make(.slim)) else { Issue.record("half made"); return }
+        cleanUp(root)
+        try avd("Simmer_API35", in: root)
+        try avd("Simmer_API35_slim", in: root)
+        guard case .already = variants(root).plan("Simmer_API35", .make(.slim)) else { Issue.record("whole"); return }
+    }
+
     @Test func `should name a type's full and slim AVDs for either of them`() {
         let v = variants(root())
 

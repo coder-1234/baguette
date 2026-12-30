@@ -64,12 +64,17 @@ extension Server {
 
         router.delete("/kind-jobs/:job") { r, context in
             if let rejected = rejectUntrustedBrowser(r) { return rejected }
-            switch jobs.cancel(context.parameters.get("job") ?? "") {
-            case .cancelled: return Self.okJSON
-            case .unknown: return Self.pluginError("unknown job", status: .notFound)
-            case .running: return Self.json(["ok": false, "code": "RUNNING", "error": "the change is running; it can't be cancelled"],
-                                       status: .conflict)
-            }
+            return Self.cancelResponse(jobs.cancel(context.parameters.get("job") ?? ""))
+        }
+    }
+
+    static func cancelResponse(_ cancel: KindJobs.Cancel) -> Response {
+        switch cancel {
+        case .cancelled: return okJSON
+        case .unknown: return pluginError("unknown job", status: .notFound)
+        case .running: return json(["ok": false, "code": "RUNNING", "error": "the change is running; it can't be cancelled"],
+                                   status: .conflict)
+        case .ended: return json(["ok": false, "code": "ENDED", "error": "the change has already ended"], status: .conflict)
         }
     }
 

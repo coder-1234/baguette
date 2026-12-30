@@ -444,4 +444,68 @@ struct KindJobsTests {
         #expect(Server.kindResponse(.unknown).status == .notFound)
         #expect(Server.kindResponse(.started("j")).status == .accepted)
     }
+
+    @Test func `should clear an interrupted change's mark when its device is found already changed`() {
+        let changes = Changes(), file = log()
+        changes.set("A", plan("a"))
+        let before = KindJobs(changes: changes, log: file, run: { _ in }, pid: 1, alive: { _ in false })
+        _ = before.start("A", to: .template)
+        let after = KindJobs(changes: changes, log: file, run: { _ in }, pid: 2, alive: { _ in false })
+        changes.set("A", .already)
+
+        #expect(after.start("A", to: .template) == .already)
+        #expect(after.marks()["A"] == nil)
+    }
+
+    @Test func `should leave a change pending while its device is in use`() async {
+        let changes = Changes()
+        changes.set("A", .refused(.booted, "on"))
+        let jobs = KindJobs(changes: changes, log: log(), run: { _ in })
+        guard case .started(let id) = jobs.start("A", to: .template) else { Issue.record("not queued"); return }
+        changes.set("A", plan("a"))
+
+        await jobs.using("A") { jobs.pump() }
+
+        #expect(jobs.job(id)?.state == .pending)
+        #expect(jobs.job(id)?.waiting == "booted")
+    }
+
+    @Test func `should wait while setup has just taken the lock without its pid yet, and take a lock left stale without one`() throws {
+        let changes = Changes(), file = log()
+        changes.set("A", plan("a"))
+        let jobs = KindJobs(changes: changes, log: file, run: { _ in }, pid: 1, alive: { _ in false })
+        try FileManager.default.createDirectory(at: jobs.lockDir, withIntermediateDirectories: true)
+
+        guard case .started(let id) = jobs.start("A", to: .template) else { Issue.record("not queued"); return }
+        #expect(jobs.job(id)?.waiting == "setup")
+
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-60)], ofItemAtPath: jobs.lockDir.path)
+        jobs.pump()
+
+        #expect(jobs.job(id)?.state == .running)
+    }
+
+    @Test func `should keep a state file it can't read aside rather than lose it`() throws {
+        let file = log()
+        let folder = file.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("not json".utf8).write(to: folder.appendingPathComponent("kind-changes.json"))
+
+        _ = KindJobs(changes: Changes(), log: file, run: { _ in })
+
+        let kept = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasPrefix("kind-changes.json.corrupt-") }
+        #expect(kept.count == 1)
+        #expect(kept.first.flatMap { try? String(contentsOf: folder.appendingPathComponent($0), encoding: .utf8) } == "not json")
+    }
+
+    @Test func `should refuse to cancel a change that has ended, with 409 ENDED`() {
+        let changes = Changes()
+        changes.set("A", plan("a"))
+        let jobs = KindJobs(changes: changes, log: log(), run: { $0() })
+        guard case .started(let id) = jobs.start("A", to: .template) else { Issue.record("not started"); return }
+
+        #expect(jobs.cancel(id) == .ended)
+        #expect(Server.cancelResponse(.ended).status == .conflict)
+        #expect(Server.cancelResponse(.cancelled).status == .ok)
+    }
 }
